@@ -1261,34 +1261,46 @@ quality.onclick=async()=>{
  await activateHigh();
 };
 
-// -------------------- Video + Audio Stage Recorder (WebM / MP4 local download) --------------------
-const recordBtn=document.getElementById('recordBtn');
+// -------------------- Play & Record (MP4 H.264/AAC preferred, WebM fallback) --------------------
+const playRecBtn=document.getElementById('playRecord');
 let mediaRec=null,recChunks=[],recTimer=null,recStart=0;
 
-function stopRecording(){
+function stopRecording(pausePlayback=true){
+ if(pausePlayback)window.riffPause?.();
  if(mediaRec&&mediaRec.state!=='inactive')mediaRec.stop();
 }
 
-function startRecording(){
+async function startPlayAndRecord(){
  const activeCanvas=current==='high'?hc:canvas;
  if(!activeCanvas?.captureStream||typeof MediaRecorder==='undefined'){
   window.riffError('이 브라우저는 캔버스 동영상 녹화(MediaRecorder)를 지원하지 않습니다.');
   return;
  }
  try{
+  // Start audio playback first so AudioContext & MediaStreamAudioDestinationNode are active
+  await window.riffPlay?.();
   const vStream=activeCanvas.captureStream(30);
   const aStream=window.riffAudioStream?.();
   const tracks=[...vStream.getVideoTracks(),...(aStream?aStream.getAudioTracks():[])];
   const combined=new MediaStream(tracks);
-  const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  // Prefer native MP4 (H.264 + AAC) first, fall back to WebM only if browser lacks MP4 MediaRecorder
+  const mime=[
+   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+   'video/mp4;codecs=avc1.640028,mp4a.40.2',
+   'video/mp4;codecs=avc1,mp4a.40.2',
+   'video/mp4',
+   'video/webm;codecs=vp9,opus',
+   'video/webm;codecs=vp8,opus',
+   'video/webm'
+  ].find(t=>MediaRecorder.isTypeSupported(t))||'';
   mediaRec=new MediaRecorder(combined,mime?{mimeType:mime,videoBitsPerSecond:6000000,audioBitsPerSecond:192000}:{videoBitsPerSecond:6000000});
   recChunks=[];
   mediaRec.ondataavailable=e=>{if(e.data?.size>0)recChunks.push(e.data);};
   mediaRec.onstop=()=>{
    clearInterval(recTimer);recTimer=null;
-   if(recordBtn){recordBtn.classList.remove('recording');recordBtn.textContent='⏺ 녹화';}
+   if(playRecBtn){playRecBtn.classList.remove('recording');playRecBtn.innerHTML='⏺ <span>연주 및 녹화</span>';}
    if(!recChunks.length)return;
-   const type=mediaRec.mimeType||'video/webm';
+   const type=mediaRec.mimeType||mime||'video/mp4';
    const ext=type.includes('mp4')?'mp4':'webm';
    const blob=new Blob(recChunks,{type});
    const url=URL.createObjectURL(blob);
@@ -1301,25 +1313,25 @@ function startRecording(){
   };
   mediaRec.start(250);
   recStart=Date.now();
-  if(recordBtn){
-   recordBtn.classList.add('recording');
+  if(playRecBtn){
+   playRecBtn.classList.add('recording');
    const updateRec=()=>{
     const sec=Math.floor((Date.now()-recStart)/1000);
-    recordBtn.textContent='⏹ 녹화 중 '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+    playRecBtn.textContent='⏹ 녹화 중지 '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
    };
    updateRec();
    recTimer=setInterval(updateRec,500);
   }
  }catch(e){
   console.error(e);
-  window.riffError('녹화를 시작하지 못했어요: '+e.message);
+  window.riffError('연주 및 녹화를 시작하지 못했어요: '+e.message);
  }
 }
 
-if(recordBtn){
- recordBtn.onclick=()=>{
-  if(mediaRec&&mediaRec.state==='recording')stopRecording();
-  else startRecording();
+if(playRecBtn){
+ playRecBtn.onclick=()=>{
+  if(mediaRec&&mediaRec.state==='recording')stopRecording(true);
+  else startPlayAndRecord();
  };
 }
 
@@ -1334,6 +1346,7 @@ function frame(now){
  last=now;
  const s=window.riffState?.();
  if(!s)return;
+ if(s.finished&&mediaRec&&mediaRec.state==='recording')stopRecording(false);
  try{
   if(current==='high'&&hi)hi.draw(s,dt);
   else if(low)low.draw(s,dt);

@@ -261,7 +261,7 @@ function setScore(buffer,name){
  const bandLabel=extraCount>0?activeRoles.length+'인조 자동 확장':activeRoles.length+'인조 밴드';
  $('songTitle').textContent=name;
  $('songInfo').textContent=bandLabel+' · '+c.parts.length+' 파트 · '+Math.round(60e6/parsed.tempo[0].us)+' BPM · '+c.noteCount+' 음표';
- $('play').disabled=false;
+ $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
  renderInstrumentCards(activeRoles,r=>{
   const n=c.parts.filter(x=>partRoleMap.get(x.id)===r.id);
@@ -559,7 +559,7 @@ function activateMultiStems(stemBuffers,name,labelText){
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
  $('songTitle').textContent=name;
  $('songInfo').textContent=labelText+' · '+Object.keys(stemBuffers).length+' 스템 · '+format(mp.duration);
- $('play').disabled=false;
+ $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
  renderInstrumentCards(activeRoles,r=>r.ko+(stemBuffers[r.id]?' · 전용 스템 1:1':' · 대기'),mp.mixerCtrl);
  updateCameraOptions(activeRoles);
@@ -581,7 +581,7 @@ async function setAudioFile(buffer,name){
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
  $('songTitle').textContent=name;
  $('songInfo').textContent='MP3 실시간 분석 · 5인조 밴드 · '+format(audioBuffer.duration)+' (AI 6-Stem 분리 가능)';
- $('play').disabled=false;
+ $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
  renderInstrumentCards(activeRoles,r=>r.ko+' · 실시간 오디오 분석');
  updateCameraOptions(activeRoles);
@@ -696,7 +696,7 @@ function updateUI(){
  const s=snapshot();
  document.body.classList.toggle('playing',s.playing);
  $('stageStatus').textContent=s.preparing?'LOADING AUDIO':s.playing?'LIVE · '+Math.round(s.bpm)+' BPM':s.finished?'SET COMPLETE':'STANDBY';
- $('play').innerHTML=s.preparing?'■ 취소':s.playing?'Ⅱ 일시정지':'▶ 공연 시작';
+ $('play').innerHTML=s.preparing?'■ 취소':s.playing?'Ⅱ 일시정지':'▶ 연주';
  $('time').textContent=format(s.time)+' / '+format(s.duration);
  if(!seeking)$('seek').value=s.duration?1000*s.time/s.duration:0;
  const cb=$('chordBadge');
@@ -735,5 +735,7 @@ $('file').onchange=async e=>{
 $('fullscreen').onclick=()=>{const el=document.querySelector('.stage-wrap');if(document.fullscreenElement)document.exitFullscreen?.();else el.requestFullscreen?.().catch(()=>{})};
 
 window.riffState=snapshot;window.riffRoles=activeRoles;window.riffError=error;
+window.riffPlay=async()=>{if(!player)return false;if(!state().playing){await player.play();updateUI();}return true;};
+window.riffPause=()=>{if(player&&state().playing){player.pause();updateUI();}};
 fetch('neon-circuit.mid').then(r=>{if(!r.ok)throw Error('MIDI 다운로드 실패');return r.arrayBuffer()}).then(b=>setScore(b,'NEON CIRCUIT')).catch(e=>error(e.message));
 setInterval(updateUI,80);
