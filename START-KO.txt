@@ -1,0 +1,11 @@
+RIFF STAGE – 5인조 한국식 밴드 로컬 실행 안내
+1. ZIP 압축을 풉니다.
+2. 터미널에서 RIFF-STAGE 폴더로 이동합니다.
+3. python3 -m http.server 8000 --directory dist
+4. 브라우저에서 http://localhost:8000 을 엽니다.
+별도 npm 설치 또는 API 키 없이 사용 가능합니다.
+기본값으로 Human Lab 실사 스타일 5인조 한국식 밴드(키보드 · 드럼 · 보컬 · 일렉 기타 · 베이스)가 실행되며, WebGL2가 없는 환경에서는 라이트 무대로 자동 전환됩니다.
+샘플 MIDI: dist/neon-circuit.mid (오리지널 5파트 밴드곡). compose.py로 재생성 가능.
+소스·에셋 라이선스와 출처는 dist/credits.html 및 해당 라이선스 파일에 있습니다.
+원본 배포 소스 커밋: 9aaef5c484cdc357b21333bae9c194ea3417891a
+사이트 호스팅 프로젝트 ID와 Git 설정 및 인증 정보는 제외했습니다.
