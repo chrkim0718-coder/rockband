@@ -400,14 +400,38 @@ function stageSet(T,scene){
   const whiteW=is88?2.35:2.25,totalW=whiteCount*whiteW,chassisW=totalW+10;
 
   // Iconic red Nord-style stage piano body & walnut wooden cheek blocks
-  box(chassisW,9.5,35,is88?mat(0x9b2025,.35,.22):dark,0,-2.5,-4,kg);
+  box(chassisW,9.5,35,is88?mat(0xaa1f26,.32,.24):dark,0,-2.5,-4,kg);
   box(4.2,11.5,36,walnut,-chassisW/2-1.8,-1.5,-4,kg);
   box(4.2,11.5,36,walnut,chassisW/2+1.8,-1.5,-4,kg);
   box(chassisW-2,3.5,14,black,0,4.0,-14.5,kg);
-  box(14,1.2,5.5,mat(0x163847,.3,.1,0x102833),-4,5.4,-14.5,kg);
-  for(let i=0;i<(is88?8:5);i++)tube(1.1,1.8,chrome,-totalW*.38+i*5.2,6.2,-14.5,kg,10);
+  // Glowing OLED screen + Nord-style drawbar/button LEDs + pitch/mod wheels
+  box(15,1.2,5.8,mat(0x22a6c9,.2,.1,0x187c99),-4,5.5,-14.5,kg);
+  for(let i=0;i<(is88?10:5);i++){
+   tube(1.0,1.8,chrome,-totalW*.42+i*4.8,6.2,-14.5,kg,10);
+   if(is88&&i%2===0)box(1.1,.8,1.1,mat(0xff4c3b,.3,0,0xff3b2b),-totalW*.42+i*4.8,5.9,-11.0,kg);
+  }
   if(is88){
-   const rest=box(46,20,1.2,dark,0,15,-21,kg);rest.rotation.x=-.22;
+   for(let i=0;i<9;i++){
+    const lx=16+i*3.4;
+    box(1.4,1.2,4.6,chrome,lx,5.8,-14.5,kg);
+    box(.9,.8,.9,mat(0xffb830,.3,0,0xffa61a),lx,5.9,-11.2,kg);
+   }
+   // Pitch stick & mod wheel
+   box(2.0,2.8,6.5,ebony,-totalW*.47,5.2,-10,kg);
+   box(2.0,2.8,6.5,ebony,-totalW*.44,5.2,-10,kg);
+   // Music rest with white sheet music pages
+   const rest=box(48,21,1.2,dark,0,15,-21,kg);rest.rotation.x=-.22;
+   const sheetL=box(20,17,.4,white,-10.5,15.5,-20.2,kg);sheetL.rotation.x=-.22;
+   const sheetR=box(20,17,.4,white,10.5,15.5,-20.2,kg);sheetR.rotation.x=-.22;
+   // 2nd-tier angled upper lead synth (pro K-band 2-tier live keyboard rig!)
+   for(const tx of [-38,38])bar([tx,3,-19],[tx,25,-25],1.4,chrome,kg);
+   const upper=new T.Group();upper.position.set(0,25,-22);upper.rotation.x=.22;kg.add(upper);
+   box(86,5.5,24,mat(0x1b1d25,.4,.35),0,0,0,upper);
+   box(2.6,6.5,25,walnut,-43.5,0,0,upper);box(2.6,6.5,25,walnut,43.5,0,0,upper);
+   box(12,.8,4,mat(0x7c5cff,.2,0,0x5e3ee8),-14,3.1,-7,upper);
+   for(let i=0;i<22;i++)box(3.4,1.4,10.5,ivory,-36+i*3.45,3.2,4.5,upper);
+   for(let i=0;i<21;i++)if([0,1,3,4,5].includes(i%7))box(1.9,1.8,6.2,ebony,-34.3+i*3.45,4.1,2.2,upper);
+   // 3-pedal sustain/damper unit on floor
    box(24,3.5,14,dark,0,-87.2,8,kg);
    for(const px of [-6,0,6])box(2.6,1.2,8,brass,px,-86.2,14,kg);
   }
@@ -702,7 +726,7 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   for(let m=minKey;m<=maxKey;m++){
    const km=inst.keyMap[m];if(!km)continue;
    km.press=lerp(km.press,activeSet.has(m)?1:0,pk);
-   km.pivot.rotation.x=km.press*.078;
+   km.pivot.rotation.x=km.press*.098;
   }
 
   // Because piano is rotated (yaw + Math.PI), local -X (low notes) is on the pianist's LEFT hand,
@@ -717,30 +741,41 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
    st.rx=inst.keyMap[67].x;st.rz=4.8;
    st.init=true;
   }
-  const hk=1-Math.exp(-dt*16);
-  let lSpan=0,rSpan=0,lDip=0,rDip=0;
+  const hk=1-Math.exp(-dt*18);
+  let lSpan=0,rSpan=0,lHit=0,rHit=0;
+  // Expressive arpeggio/octave sweep motion during active playing!
+  const arpSweep=playing?Math.sin(t*7.5)*5.5*energy:0;
+  const beatLift=playing?Math.max(0,Math.sin(beat*Math.PI*2))*3.8*Math.max(energy,.25):0;
+
   if(leftNotes.length){
    const lx=leftNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/leftNotes.length;
    const lz=leftNotes.reduce((s,n)=>s+inst.keyMap[n.n].z,0)/leftNotes.length;
    st.lx=lerp(st.lx,lx,hk);st.lz=lerp(st.lz,lz,hk);
    lSpan=leftNotes.at(-1).n-leftNotes[0].n;
-   lDip=Math.max(...leftNotes.map(n=>n.hit))*1.8;
+   lHit=Math.max(...leftNotes.map(n=>n.hit));
   }
   if(rightNotes.length){
-   const rx=rightNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/rightNotes.length;
+   const rx=rightNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/rightNotes.length+arpSweep;
    const rz=rightNotes.reduce((s,n)=>s+inst.keyMap[n.n].z,0)/rightNotes.length;
-   st.rx=lerp(st.rx,rx,hk);st.rz=lerp(st.rz,rz,hk);
+   st.rx=lerp(st.rx,clamp(rx,-10,54),hk);st.rz=lerp(st.rz,lzClamp(rz),hk);
    rSpan=rightNotes.at(-1).n-rightNotes[0].n;
-   rDip=Math.max(...rightNotes.map(n=>n.hit))*2.0;
+   rHit=Math.max(...rightNotes.map(n=>n.hit));
   }
-  // Keep hands naturally separated (left hand < right hand in piano local X)
+  function lzClamp(v){return clamp(v,0,6);}
   if(st.lx>st.rx-14){const mid=(st.lx+st.rx)/2;st.lx=mid-7;st.rx=mid+7;}
 
-  const lWorld=localToWorld(T,inst.g,st.lx,7.2-lDip,st.lz+2.5);
-  const rWorld=localToWorld(T,inst.g,st.rx,7.2-rDip,st.rz+2.5);
+  // Dynamic virtuoso wrist bounce (lifts gracefully between strikes, dips crisply onto keys)
+  const lY=7.4+beatLift*(1-lHit)-lHit*2.4;
+  // On high-energy peaks, right hand can flashily play the 2nd-tier upper lead synth!
+  const playUpper=id==='keys'&&playing&&energy>.62&&Math.sin(t*.7)>.35;
+  const rY=playUpper?29.5-rHit*2.0:7.4+beatLift*1.2*(1-rHit)-rHit*2.6;
+  const rZ=playUpper?-16:st.rz+2.5;
+
+  const lWorld=localToWorld(T,inst.g,st.lx,lY,st.lz+2.5);
+  const rWorld=localToWorld(T,inst.g,playUpper?clamp(st.rx*.7,-28,28):st.rx,rY,rZ);
   return {
    l:lWorld,r:rWorld,
-   lh:lSpan>=5?'open':'relaxed',rh:rSpan>=5?'open':'relaxed',
+   lh:lSpan>=5?'piano_wide':'piano_play',rh:rSpan>=5?'piano_wide':'piano_play',
    lPalm:[0,-1,0],rPalm:[0,-1,0]
   };
  }
@@ -973,7 +1008,9 @@ async function setupHi(){
   chord_power:{index:[.52,.78,.55,.14],middle:[.18,.22,.12,.02],ring:[.68,.92,.68,-.10],pinky:[.72,.88,.64,-.20],thumb:[.48,.10,.16,.12,.28,.35]},
   chord_open_c:{index:[.72,1.05,.80,.14],middle:[.58,.88,.65,.02],ring:[.46,.76,.58,-.12],pinky:[.24,.30,.18,-.16],thumb:[.46,.14,.16,.12,.30,.36]},
   chord_open_g:{index:[.64,.92,.70,.16],middle:[.44,.74,.58,.06],ring:[.76,1.04,.78,-.08],pinky:[.80,1.02,.74,-.18],thumb:[.48,.12,.16,.12,.28,.36]},
-  chord_open_em:{index:[.24,.32,.18,.10],middle:[.72,1.05,.78,.02],ring:[.76,1.06,.78,-.02],pinky:[.28,.36,.20,-.12],thumb:[.45,.12,.15,.12,.28,.34]}
+  chord_open_em:{index:[.24,.32,.18,.10],middle:[.72,1.05,.78,.02],ring:[.76,1.06,.78,-.02],pinky:[.28,.36,.20,-.12],thumb:[.45,.12,.15,.12,.28,.34]},
+  piano_play:{index:[.32,.56,.42,.08],middle:[.38,.60,.45,.0],ring:[.42,.62,.46,-.06],pinky:[.36,.54,.40,-.14],thumb:[.10,.08,.12,.06,.18,.20]},
+  piano_wide:{index:[.22,.44,.34,.18],middle:[.26,.46,.35,.02],ring:[.28,.48,.36,-.12],pinky:[.24,.44,.34,-.28],thumb:[-.18,-.08,.04,.02,.12,.14]}
  });
  const stage=new Stage(hc,{webgl:true});
  await stage.init();
@@ -1162,13 +1199,16 @@ async function setupHi(){
       p[P.neck_bend]+=.12*beatSin*activeE;
       p[P.head_bend]+=.22*beatSin*activeE+.10*kickP;
      }else if(id==='keys'||id==='synth'){
-      const regLean=clamp((perf[id].rx+perf[id].lx)/120,-.5,.5);
-      p[1]-=beatBounce*.22*activeE;
-      p[P.spine_lean0]+=-regLean*.14+halfSin*.06*activeE;
-      p[P.spine_twist1]+=-regLean*.16;
-      p[P.spine_bend0]+=.05+.04*beatSin*activeE;
-      p[P.neck_bend]+=.05*beatSin*activeE;
-      p[P.head_bend]+=.10*beatSin*activeE+(d.hit||0)*.04;
+      // Expressive virtuoso keyboardist: wide musical body sway across octaves, head-groove & shoulder bounce!
+      const regLean=clamp((perf[id].rx+perf[id].lx)/100,-.6,.6);
+      p[0]+=halfSin*.35*activeE;
+      p[1]-=(beatBounce*.34+kickP*.20)*activeE;
+      p[P.spine_lean0]+=-regLean*.22+halfSin*.12*activeE;
+      p[P.spine_twist1]+=-regLean*.24+Math.sin(s.time*1.6)*.08*activeE;
+      p[P.spine_bend0]+=.09+.08*beatSin*activeE;
+      p[P.spine_bend1]+=.05*activeE+.04*beatSin*activeE;
+      p[P.neck_bend]+=.09*beatSin*activeE;
+      p[P.head_bend]+=.18*beatSin*activeE+(d.hit||0)*.07;
      }else if(id==='drums'){
       // Energetic rock drummer: big shoulder/torso twist toward active kit piece, dynamic headbanging & upper-body pump!
       const kitAim=clamp((perf.drums.rTarget[0]+perf.drums.lTarget[0])/85,-.55,.55);
