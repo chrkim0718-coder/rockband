@@ -408,9 +408,8 @@ function createAudioBandPlayer(audioBuffer){
   for(const ev of recentDrums){
    const age=t-ev.time,hit=Math.max(0,1-age/.22);
    roles.drums.recent.push({...ev,age,hit});roles.drums.notes.push({...ev,age,hit});
-   roles.drums.energy=Math.max(roles.drums.energy,hit,sub.avg);roles.drums.note=ev;roles.drums.hit=Math.max(roles.drums.hit,hit);
+   roles.drums.energy=Math.max(roles.drums.energy,hit);roles.drums.note=ev;roles.drums.hit=Math.max(roles.drums.hit,hit);
   }
-  roles.drums.energy=Math.max(roles.drums.energy,Math.min(1,sub.avg*1.15));
 
   const bNote=hzToMidi(bassB.peakHz,28,55),bE=Math.min(1,bassB.avg*1.35);
   if(bE>.14){const ev={n:bNote,time:t,duration:.2,velocity:100,age:0,hit:Math.min(1,bassB.flux*8+.25)};roles.bass.notes.push(ev);roles.bass.note=ev;roles.bass.hit=ev.hit;roles.bass.energy=bE;}

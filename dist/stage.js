@@ -795,10 +795,11 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
  const kitPt=(lx,ly,lz)=>localToWorld(T,dg,lx,ly,lz);
 
  let lHit=0,rHit=0,kickHit=0,openHH=false,crashHit=0;
- // Continuous beat-locked rock groove even between sparse MP3 transients!
- const beat8=(beat*2)%1; // 8th-note subdivision (0..1)
- const grooveDrive=playing?Math.max(energy,.32):0;
- // Default rock stance: Left hand poised for Snare backbeat (+18), Right hand driving Hi-Hat/Ride
+ // Only play dynamic drumming when drums are ACTUALLY active (stay poised & calm during synth/guitar/vocal intros!)
+ const drumsActive=playing&&(recent.length>0||energy>.28);
+ const beat8=(beat*2)%1;
+ const grooveDrive=drumsActive?Math.max(energy,.38):0;
+ // Default rock stance: Left hand poised for Snare (+18), Right hand over Hi-Hat (+30)
  let lDest=[18,82,14],rDest=[30,98,17];
 
  for(const ev of recent){
@@ -829,14 +830,12 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   }
  }
 
- // Add natural continuous rock drumming motion during playback (8th-note right-hand hi-hat/ride pulse + backbeat anticipation)
- if(playing&&rHit<.15){
+ // Add natural continuous rock drumming motion ONLY while drums are actually active in the song
+ if(drumsActive&&rHit<.15){
   rHit=Math.max(rHit,Math.pow(1-beat8,3)*grooveDrive*.75);
-  // Alternate between Hi-Hat (+34) and Ride (-38) every 8 seconds for lively visual variety
   if(Math.floor(t/8)%2===1)rDest=[-38,109,22];
  }
- if(playing&&lHit<.15){
-  // Anticipatory backbeat groove on beats 2 & 4
+ if(drumsActive&&lHit<.15){
   const backbeat=(beat+.5)%1;
   lHit=Math.max(lHit,Math.pow(1-backbeat,4)*grooveDrive*.65);
  }
@@ -863,16 +862,16 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
  // When hit is high (just struck), hand snaps DOWN onto the drum; between hits, hand cocks UP high!
  const lStroke=Math.sin(clamp(lHit,0,1)*Math.PI);
  const rStroke=Math.sin(clamp(rHit,0,1)*Math.PI);
- const lWindUp=playing?(1-lStroke)*(14+14*grooveDrive)+crashHit*10:2;
- const rWindUp=playing?(1-rStroke)*(12+13*grooveDrive)+crashHit*10:2;
+ const lWindUp=drumsActive?(1-lStroke)*(14+14*grooveDrive)+crashHit*10:2;
+ const rWindUp=drumsActive?(1-rStroke)*(12+13*grooveDrive)+crashHit*10:2;
 
  // Keep elbows open & hands cleanly separated (left hand +X side, right hand -X to center, right slightly higher over snare)
  const lHand=kitPt(clamp(st.lTarget[0]*.78+10,12,38),clamp(st.lTarget[1]+lWindUp,86,132),clamp(st.lTarget[2]-16,-4,14));
  const rHand=kitPt(clamp(st.rTarget[0]*.65-10,-36,4),clamp(st.rTarget[1]+rWindUp+4,92,138),clamp(st.rTarget[2]-16,-4,14));
 
  // Stick tips cock UP sharply on wind-up and whip DOWN flat onto the drumhead/cymbal at impact!
- const lTipY=st.lTarget[1]+(playing?(1-lStroke)*(22+12*grooveDrive):4);
- const rTipY=st.rTarget[1]+(playing?(1-rStroke)*(20+12*grooveDrive):4);
+ const lTipY=st.lTarget[1]+(drumsActive?(1-lStroke)*(22+12*grooveDrive):4);
+ const rTipY=st.rTarget[1]+(drumsActive?(1-rStroke)*(20+12*grooveDrive):4);
  const lTip=kitPt(st.lTarget[0],lTipY,st.lTarget[2]);
  const rTip=kitPt(st.rTarget[0],rTipY,st.rTarget[2]);
 
