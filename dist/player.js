@@ -345,7 +345,7 @@ function createAudioBandPlayer(audioBuffer){
  let offset=0,startedAt=0,rate=1,playing=false,finished=false,source=null,gain=null,analyser=null,sideAnalyser=null;
  const dur=audioBuffer.duration,fftSize=2048;
  let freqData=null,sideData=null,floatData=null,prevBins=null;
- const recentDrums=[],formant=createFormantListener();
+ const recentDrums=[],formant=createFormantListener(),chromaDet=createChromaDetector();
  let estBpm=118,lastKickAt=-1,beatAcc=0,lastSampleAt=0,vocSmooth=0;
 
  function stopNode(){if(source){try{source.onended=null;source.stop();source.disconnect();}catch{}source=null;}}
