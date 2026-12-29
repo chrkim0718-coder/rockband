@@ -28,6 +28,45 @@ const EXTRA_ROLES={
 
 let activeRoles=[...BASE_ROLES];
 let partRoleMap=new Map();
+let currentVocalSex='f';
+
+// Estimate vocalist gender ('m' vs 'f') from MIDI vocal notes (median < MIDI 63 Eb4 => male)
+function detectMidiVocalSex(parts,map){
+ const vNotes=[];
+ for(const p of parts){
+  if(map.get(p.id)==='vocal')for(const n of p.notes)vNotes.push(n.n);
+ }
+ if(!vNotes.length)return 'f';
+ vNotes.sort((a,b)=>a-b);
+ const med=vNotes[Math.floor(vNotes.length/2)];
+ return med<63?'m':'f';
+}
+
+// Lightweight autocorrelation F0 estimator across the middle 20%..80% of an AudioBuffer (< 195 Hz => male, >= 195 Hz => female)
+function detectAudioVocalSex(audioBuffer){
+ try{
+  const sr=audioBuffer.sampleRate,ch=audioBuffer.getChannelData(0),len=ch.length;
+  const win=2048,minLag=Math.floor(sr/460),maxLag=Math.min(win-1,Math.floor(sr/85));
+  const f0s=[];
+  for(let k=0;k<14;k++){
+   const start=Math.floor(len*(.18+k*.048));
+   if(start+win>=len)break;
+   let rms=0;for(let i=0;i<win;i++)rms+=ch[start+i]*ch[start+i];
+   if(Math.sqrt(rms/win)<.025)continue;
+   let bestLag=0,bestCorr=0;
+   for(let lag=minLag;lag<=maxLag;lag+=2){
+    let corr=0;
+    for(let i=0;i<win-lag;i+=2)corr+=ch[start+i]*ch[start+i+lag];
+    if(corr>bestCorr){bestCorr=corr;bestLag=lag;}
+   }
+   if(bestLag>0)f0s.push(sr/bestLag);
+  }
+  if(!f0s.length)return 'f';
+  f0s.sort((a,b)=>a-b);
+  const medHz=f0s[Math.floor(f0s.length/2)];
+  return medHz<195?'m':'f';
+ }catch{return 'f';}
+}
 
 function resumeAudio(){try{audioCtx??=new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();return audioCtx}catch{return null}}
 
@@ -257,10 +296,11 @@ function setScore(buffer,name){
 
  const analysis=classifyParts(c.parts);
  activeRoles=analysis.roles;partRoleMap=analysis.map;window.riffRoles=activeRoles;
+ currentVocalSex=detectMidiVocalSex(c.parts,partRoleMap);
  const extraCount=activeRoles.length-BASE_ROLES.length;
  const bandLabel=extraCount>0?activeRoles.length+'인조 자동 확장':activeRoles.length+'인조 밴드';
  $('songTitle').textContent=name;
- $('songInfo').textContent=bandLabel+' · '+c.parts.length+' 파트 · '+Math.round(60e6/parsed.tempo[0].us)+' BPM · '+c.noteCount+' 음표';
+ $('songInfo').textContent=bandLabel+' · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+c.parts.length+' 파트 · '+Math.round(60e6/parsed.tempo[0].us)+' BPM · '+c.noteCount+' 음표';
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
  renderInstrumentCards(activeRoles,r=>{
@@ -268,7 +308,7 @@ function setScore(buffer,name){
   return r.ko+' · '+n.length+' 파트';
  });
  updateCameraOptions(activeRoles);
- window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id)}}));
+ window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
  error('');updateUI();
 }
 
@@ -557,13 +597,14 @@ function activateMultiStems(stemBuffers,name,labelText){
  setStemButtonVisible(false);
 
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
+ currentVocalSex=stemBuffers.vocal?detectAudioVocalSex(stemBuffers.vocal):'f';
  $('songTitle').textContent=name;
- $('songInfo').textContent=labelText+' · '+Object.keys(stemBuffers).length+' 스템 · '+format(mp.duration);
+ $('songInfo').textContent=labelText+' · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+Object.keys(stemBuffers).length+' 스템 · '+format(mp.duration);
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
  renderInstrumentCards(activeRoles,r=>r.ko+(stemBuffers[r.id]?' · 전용 스템 1:1':' · 대기'),mp.mixerCtrl);
  updateCameraOptions(activeRoles);
- window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id)}}));
+ window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
  error('');updateUI();
 }
 
@@ -579,13 +620,14 @@ async function setAudioFile(buffer,name){
  setStemButtonVisible(true);
 
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
+ currentVocalSex=detectAudioVocalSex(audioBuffer);
  $('songTitle').textContent=name;
- $('songInfo').textContent='MP3 실시간 분석 · 5인조 밴드 · '+format(audioBuffer.duration)+' (AI 6-Stem 분리 가능)';
+ $('songInfo').textContent='MP3 실시간 분석 · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+format(audioBuffer.duration)+' (AI 6-Stem 분리 가능)';
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
  renderInstrumentCards(activeRoles,r=>r.ko+' · 실시간 오디오 분석');
  updateCameraOptions(activeRoles);
- window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id)}}));
+ window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
  error('');updateUI();
 }
 

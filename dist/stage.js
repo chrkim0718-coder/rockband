@@ -5,7 +5,7 @@ let canvas=document.getElementById('lowCanvas');
 const hc=document.getElementById('highCanvas'),vp=document.getElementById('viewport'),badge=document.getElementById('cameraBadge'),quality=document.getElementById('quality'),loadMsg=document.getElementById('loadMsg');
 
 const BASE_ROLES=['keys','drums','vocal','guitar','bass'];
-let roleIds=[...BASE_ROLES];
+let roleIds=[...BASE_ROLES],vocalSex='f';
 
 const locations={
  keys:[205,0,22],
@@ -61,6 +61,15 @@ const configs={
   hair:0x141114,hairStyle:'long',hairLen:.98,hairVol:1.06,side:1,seed:301,brows:.78,
   eye:'#20130c',eyeInner:'#341e12',
   face:{faceLength:-.75,jawWidth:-1.15,chinWidth:-.85,eyeHeight:1.15,eyeTilt:.45,noseWidth:-.85,noseBridge:-.55,lipFullness:.95,browHeight:.75}
+ },
+ vocal_m:{
+  sex:'m',height:178,mood:'happy',
+  shirt:0xe6e4de,shirt2:0x1e2028,pants:0x191b22,shoe:0x1d1f24,accent:0xd0ccc4,
+  top:'tee',bottom:'jeans',pattern:'plain',wash:.22,
+  skin:0xe3bfa4,tone:.88,redness:.82,freckles:.04,stubble:.08,lips:.52,relief:1.06,
+  hair:0x1a1516,hairStyle:'swept',hairLen:1.08,hairVol:1.1,side:-1,seed:399,brows:1.08,
+  eye:'#24160e',eyeInner:'#382214',
+  face:{faceLength:.35,faceWidth:.25,jawWidth:.35,chinOut:.45,eyeHeight:.35,eyeTilt:.25,noseBridge:.45,lipFullness:.55,mouthWidth:.35}
  },
  guitar:{
   sex:'m',height:179,mood:'neutral',
@@ -636,11 +645,12 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
  const notes=data?.notes||[],recent=data?.recent||[];
 
  if(id==='vocal'){
-  // Natural live vocalist: right hand grips mic cleanly in front of right shoulder (no chest clipping),
-  // left arm uses natural stance (reach.l = null) with subtle shoulder clearance so it hangs freely away from ribs!
+  // Adjust mic height automatically for male (178cm) vs female (167cm) vocalist
+  const micYOff=vocalSex==='m'?8:0;
+  if(set.instrument.vocal?.g)set.instrument.vocal.g.position.y=micYOff;
   return {
    l:null,
-   r:[x-5,137+energy*.7,z+22],
+   r:[x-5,137+micYOff+energy*.7,z+22],
    lh:'relaxed',rh:'grip'
   };
  }
@@ -1032,13 +1042,14 @@ async function setupHi(){
  let first=null,spawning=false;
  const hex=x=>'#'+x.toString(16).padStart(6,'0');
 
- async function spawnMember(id,idx,total){
-  if(humans[id])return humans[id];
+ async function spawnMember(id,idx,total,cfgKey=id){
+  const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
+  if(humans[storeKey])return humans[storeKey];
   loadMsg.textContent='실사 한국식 락밴드 모델 준비 중 · '+idx+'/'+total;
   const h=new Human(stage,'./human/data/');
   if(!first){await h.loadAssets();first=h;}else{h.D=first.D;h.X=first.X;h.buf=first.buf;h.build();}
   const lab=new HumanLab();lab.human=h;lab.stage=stage;lab.measures=measures;lab.hairQ=.32;
-  const c=configs[id],st=stances[id]||{yaw:0,hips:[0,-2,0],feet:{l:[14,0,-4],r:[-14,0,6]}};
+  const c=configs[cfgKey]||configs[id],st=stances[id]||{yaw:0,hips:[0,-2,0],feet:{l:[14,0,-4],r:[-14,0,6]}};
   let r=structuredClone(DEFAULT);
   if(c.sex==='f')r=setSex(r,'f');
   if(c.face){
@@ -1070,13 +1081,16 @@ async function setupHi(){
   h.motion.look=[locations[id][0]+Math.sin(st.yaw)*110,130,locations[id][2]+Math.cos(st.yaw)*110];
   h.motion.fidget=.35;
   h.useCorrectives=true;
-  humans[id]=h;
+  humans[storeKey]=h;
+  if(id==='vocal')humans.vocal=h;
   return h;
  }
 
- async function syncLineup(ids){
+ async function syncLineup(ids,vSex=vocalSex){
   if(spawning)return;
-  const missing=ids.filter(id=>!humans[id]);
+  vocalSex=vSex==='m'?'m':'f';
+  const vocalStoreKey='vocal_'+vocalSex;
+  const missing=ids.filter(id=>id==='vocal'?!humans[vocalStoreKey]:!humans[id]);
   if(missing.length){
    spawning=true;
    loadMsg.hidden=false;
@@ -1084,17 +1098,24 @@ async function setupHi(){
     for(let i=0;i<missing.length;i++){
      const id=missing[i];
      set.ensureInstrument(id);
-     await spawnMember(id,Object.keys(humans).length+1,ids.length);
+     const cfgKey=id==='vocal'?(vocalSex==='m'?'vocal_m':'vocal'):id;
+     await spawnMember(id,i+1,missing.length,cfgKey);
     }
    }finally{
     spawning=false;
     loadMsg.hidden=true;
    }
   }
-  for(const id of Object.keys(humans)){
-   const on=ids.includes(id);
-   humans[id].group.visible=on;
-   set.setInstrumentVisible(id,on);
+  if(humans[vocalStoreKey])humans.vocal=humans[vocalStoreKey];
+  for(const k of Object.keys(humans)){
+   if(k==='vocal')continue;
+   if(k==='vocal_f'||k==='vocal_m'){
+    humans[k].group.visible=ids.includes('vocal')&&k===vocalStoreKey;
+   }else{
+    const on=ids.includes(k);
+    humans[k].group.visible=on;
+    set.setInstrumentVisible(k,on);
+   }
   }
  }
 
@@ -1168,14 +1189,27 @@ async function setupHi(){
      if(!s.playing)return;
 
      if(id==='vocal'){
-      const sway=Math.sin(s.time*1.15)*(.035+.045*activeE);
-      p[0]+=sway*2.2;
-      p[1]-=beatBounce*(.10+.14*bandE);
-      p[P.spine_lean0]+=sway;
-      p[P.spine_twist1]+=Math.sin(s.time*.95)*.06*activeE;
-      p[P.spine_bend0]+=.04*d.energy-.03*highPitch;
-      p[P.neck_bend]+=.03*d.energy-.04*highPitch;
-      p[P.head_bend]+=.055*beatSin*activeE-.05*highPitch;
+      // Pitch-reactive live vocalist body language (Low: intimate lean-in, Mid: soulful groove, High: passionate belting!)
+      const vPitch=d.notes?.length?d.notes[0].n:64;
+      const lowReg=clamp((63-vPitch)/10,0,1)*d.energy;
+      const highReg=clamp((vPitch-69)/11,0,1)*d.energy;
+      const midReg=clamp(1-lowReg-highReg,0,1)*activeE;
+      const sway=Math.sin(s.time*1.25)*(.04+.06*activeE);
+
+      p[0]+=sway*2.8;
+      p[1]-=beatBounce*(.12+.18*bandE)+lowReg*.16;
+      p[P.spine_lean0]+=sway+Math.sin(s.time*.85)*.05*highReg;
+      p[P.spine_twist1]+=Math.sin(s.time*1.05)*(.07*midReg+.11*highReg);
+      // Low notes: lean gently forward into mic; High notes: open chest & lean back slightly with chin lifted!
+      p[P.spine_bend0]+=.09*lowReg+.03*midReg-.10*highReg;
+      p[P.spine_bend1]+=.05*lowReg-.06*highReg;
+      p[P.neck_bend]+=.06*lowReg-.11*highReg;
+      p[P.head_bend]+=.07*beatSin*activeE+.06*lowReg-.16*highReg;
+
+      // Natural pitch-reactive left-arm expressive motion (no awkward forced wrist IK — pure natural joint articulation!)
+      if(P.l_uparm_rx!==undefined)p[P.l_uparm_rx]-=.12*midReg+.36*highReg;
+      if(P.l_uparm_rz!==undefined)p[P.l_uparm_rz]+=.06*midReg+.16*highReg;
+      if(P.l_elbow_bend!==undefined)p[P.l_elbow_bend]+=.18*midReg+.52*highReg+.10*Math.sin(s.time*2.2)*d.energy;
      }else if(id==='guitar'||id==='guitar2'){
       // Energetic rock guitarist: forward torso lean on heavy riffs, deep headbanging on beats, knee-bounce & solo lean-back!
       const soloFeel=d.energy>.62&&highPitch>.38?1:0;
@@ -1242,12 +1276,14 @@ async function setupHi(){
  return {draw,syncLineup,setTheme,resize(){const {width,height}=vp.getBoundingClientRect();stage.resize(width,height,Math.min(devicePixelRatio,1.0))}};
 }
 
-// Listen for dynamic MIDI lineup changes from player.js
+// Listen for dynamic MIDI/MP3 lineup & vocal gender changes from player.js
 window.addEventListener('riff-lineup',e=>{
  const ids=e.detail?.roleIds;
+ const vSex=e.detail?.vocalSex||vocalSex;
  if(!ids||!ids.length)return;
  roleIds=[...ids];
- if(hi)hi.syncLineup(roleIds).catch(err=>console.error(err));
+ vocalSex=vSex;
+ if(hi)hi.syncLineup(roleIds,vocalSex).catch(err=>console.error(err));
  if(low)low.syncLineup(roleIds);
 });
 
@@ -1301,9 +1337,44 @@ quality.onclick=async()=>{
  await activateHigh();
 };
 
-// -------------------- Play & Record (MP4 H.264/AAC preferred, WebM fallback) --------------------
+// -------------------- Play & Record: Reliable WebM Capture -> Auto MP4 (H.264+AAC) Conversion --------------------
 const playRecBtn=document.getElementById('playRecord');
-let mediaRec=null,recChunks=[],recTimer=null,recStart=0;
+let mediaRec=null,recChunks=[],recTimer=null,recStart=0,mp4Worker=null,mp4JobId=0;
+
+function downloadBlob(blob,filename){
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;a.download=filename;
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+
+function convertWebmToMp4(webmBlob,onStatus){
+ return new Promise((resolve,reject)=>{
+  mp4Worker??=new Worker('./mp4-worker.js',{type:'module'});
+  const id=++mp4JobId;
+  const onMsg=e=>{
+   const m=e.data;
+   if(m.type==='status'){onStatus?.(m.text);return;}
+   if(m.type==='progress'){onStatus?.('MP4 변환 중 · '+m.pct+'%');return;}
+   if(m.id!==id)return;
+   mp4Worker.removeEventListener('message',onMsg);
+   mp4Worker.removeEventListener('error',onErr);
+   if(m.type==='error')reject(new Error(m.error));
+   else resolve(new Blob([m.mp4Bytes],{type:'video/mp4'}));
+  };
+  const onErr=err=>{
+   mp4Worker.removeEventListener('message',onMsg);
+   mp4Worker.removeEventListener('error',onErr);
+   reject(new Error(err.message||'MP4 worker error'));
+  };
+  mp4Worker.addEventListener('message',onMsg);
+  mp4Worker.addEventListener('error',onErr);
+  webmBlob.arrayBuffer().then(buf=>{
+   mp4Worker.postMessage({id,webmBytes:buf},[buf]);
+  }).catch(reject);
+ });
+}
 
 function stopRecording(pausePlayback=true){
  if(pausePlayback)window.riffPause?.();
@@ -1317,41 +1388,44 @@ async function startPlayAndRecord(){
   return;
  }
  try{
-  // Start audio playback first so AudioContext & MediaStreamAudioDestinationNode are active
   await window.riffPlay?.();
   const vStream=activeCanvas.captureStream(30);
   const aStream=window.riffAudioStream?.();
   const tracks=[...vStream.getVideoTracks(),...(aStream?aStream.getAudioTracks():[])];
   const combined=new MediaStream(tracks);
-  // Prefer native MP4 (H.264 + AAC) first, fall back to WebM only if browser lacks MP4 MediaRecorder
+  // Record in rock-solid WebM (never drops mid-recording), then convert cleanly to MP4!
   const mime=[
-   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-   'video/mp4;codecs=avc1.640028,mp4a.40.2',
-   'video/mp4;codecs=avc1,mp4a.40.2',
-   'video/mp4',
-   'video/webm;codecs=vp9,opus',
    'video/webm;codecs=vp8,opus',
+   'video/webm;codecs=vp9,opus',
    'video/webm'
   ].find(t=>MediaRecorder.isTypeSupported(t))||'';
-  mediaRec=new MediaRecorder(combined,mime?{mimeType:mime,videoBitsPerSecond:6000000,audioBitsPerSecond:192000}:{videoBitsPerSecond:6000000});
+  mediaRec=new MediaRecorder(combined,mime?{mimeType:mime,videoBitsPerSecond:5000000,audioBitsPerSecond:192000}:{videoBitsPerSecond:5000000});
   recChunks=[];
   mediaRec.ondataavailable=e=>{if(e.data?.size>0)recChunks.push(e.data);};
-  mediaRec.onstop=()=>{
+  mediaRec.onstop=async()=>{
    clearInterval(recTimer);recTimer=null;
-   if(playRecBtn){playRecBtn.classList.remove('recording');playRecBtn.innerHTML='⏺ <span>연주 및 녹화</span>';}
-   if(!recChunks.length)return;
-   const type=mediaRec.mimeType||mime||'video/mp4';
-   const ext=type.includes('mp4')?'mp4':'webm';
-   const blob=new Blob(recChunks,{type});
-   const url=URL.createObjectURL(blob);
-   const a=document.createElement('a');
-   const safeName=(window.riffSongName?.()||'rockband').replace(/[^\w가-힣-]+/g,'_');
-   a.href=url;a.download=safeName+'-rockband.'+ext;
-   document.body.appendChild(a);a.click();a.remove();
-   setTimeout(()=>URL.revokeObjectURL(url),4000);
+   if(playRecBtn){playRecBtn.classList.remove('recording');playRecBtn.disabled=true;playRecBtn.textContent='⏳ MP4 변환 중…';}
+   if(!recChunks.length){
+    if(playRecBtn){playRecBtn.disabled=false;playRecBtn.innerHTML='⏺ <span>연주 및 녹화</span>';}
+    return;
+   }
+   const webmBlob=new Blob(recChunks,{type:mediaRec.mimeType||'video/webm'});
    recChunks=[];
+   const safeName=(window.riffSongName?.()||'rockband').replace(/[^\w가-힣-]+/g,'_');
+   loadMsg.hidden=false;loadMsg.textContent='녹화 완료 · MP4 변환 준비 중…';
+   try{
+    const mp4Blob=await convertWebmToMp4(webmBlob,txt=>{loadMsg.textContent=txt;});
+    downloadBlob(mp4Blob,safeName+'-rockband.mp4');
+   }catch(err){
+    console.error(err);
+    window.riffError('MP4 변환에 실패해 원본 WebM으로 저장했습니다: '+err.message);
+    downloadBlob(webmBlob,safeName+'-rockband.webm');
+   }finally{
+    loadMsg.hidden=true;
+    if(playRecBtn){playRecBtn.disabled=false;playRecBtn.innerHTML='⏺ <span>연주 및 녹화</span>';}
+   }
   };
-  mediaRec.start(250);
+  mediaRec.start(1000);
   recStart=Date.now();
   if(playRecBtn){
    playRecBtn.classList.add('recording');
