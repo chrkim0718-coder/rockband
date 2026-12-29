@@ -105,6 +105,7 @@ function concertPlayer(concert,{gainScale=.72,backingMix=false,volume=null}={}){
   try{font=await loadConcertFont();if(ticket!==generation)return;
    if(!master){master=context.createGain();master.gain.value=0;limiter=context.createDynamicsCompressor();limiter.threshold.value=-16;limiter.ratio.value=4;master.connect(limiter);
     if(backingMix){analyser=context.createAnalyser();analyser.fftSize=1024;meterData=new Float32Array(analyser.fftSize);limiter.connect(analyser).connect(context.destination);}else limiter.connect(context.destination);
+    const rec=window.riffRecordDest?.();if(rec)limiter.connect(rec);
    }
    setVolume();next=0;while(next<eventList.length&&eventList[next].time<offset)next++;preparing=false;startedAt=context.currentTime+.055;playing=true;
    // Resume/seek restores sustained notes which started before the playhead.

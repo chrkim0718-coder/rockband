@@ -33,79 +33,88 @@ const stances={
  synth:{yaw:-.52,hips:[0,-2,0],feet:{l:[12,0,-3],r:[-12,0,5]}}
 };
 
-// Korean live-house band styling (natural Korean skin/eye/hair tones, street-stage outfits)
+// Korean live-house band styling with clearly distinct individual Korean faces, hair, brows, and skin tones
 const configs={
  keys:{
   sex:'f',height:165,mood:'happy',
   shirt:0x24343c,shirt2:0x1b252c,pants:0x282630,shoe:0xebe8e1,accent:0x58717d,
   top:'long',bottom:'chinos',pattern:'plain',wash:.18,
-  skin:0xe7c5ac,tone:.76,redness:.82,freckles:.04,lips:.68,relief:.92,
-  hair:0x1e1716,hairStyle:'bob',hairLen:.95,hairVol:1.02,side:1,seed:745,
-  eye:'#25170f',eyeInner:'#392315'
+  skin:0xe7c5ac,tone:.70,redness:.75,freckles:.02,stubble:0,lips:.62,relief:.85,
+  hair:0x462b1e,hairStyle:'bob',hairLen:.95,hairVol:1.05,side:1,seed:745,brows:.68,
+  eye:'#2c1a0e',eyeInner:'#442815',
+  face:{faceLength:.85,faceWidth:.95,jawWidth:-.75,chinOut:.80,eyeWidth:.85,eyeTilt:1.25,eyeHeight:-.45,noseLength:.65,noseOut:.75,mouthWidth:-.70,lipFullness:-.45}
  },
  drums:{
   sex:'m',height:177,mood:'happy',
   shirt:0x35262e,shirt2:0x1f2027,pants:0x262933,shoe:0xdcd9d2,accent:0x8e4552,
   top:'tee',bottom:'jeans',pattern:'block',wash:.35,
-  skin:0xdcb699,tone:1.04,redness:.88,freckles:.05,lips:.46,relief:1.15,
-  hair:0x1b1716,hairStyle:'swept',hairLen:.9,hairVol:1.0,side:-1,seed:634,
-  eye:'#291a11',eyeInner:'#3d2617'
+  skin:0xdcb699,tone:1.28,redness:.95,freckles:.08,stubble:.22,lips:.46,relief:1.25,
+  hair:0x1c1715,hairStyle:'crop',hairLen:.92,hairVol:1.0,side:-1,seed:634,brows:1.22,
+  eye:'#26170e',eyeInner:'#3a2415',
+  face:{faceLength:-.65,faceWidth:.85,jawWidth:1.35,chinWidth:1.05,foreheadHeight:-.75,browRidge:.85,eyeWidth:-.65,noseWidth:.95,mouthWidth:.95,earOut:.55}
  },
  vocal:{
   sex:'f',height:167,mood:'happy',
   shirt:0xeae7e1,shirt2:0x22232b,pants:0x1b1d24,shoe:0x1e1f24,accent:0xd8d4cc,
   top:'tee',bottom:'jeans',pattern:'plain',wash:.25,
-  skin:0xebc8b0,tone:.78,redness:.85,freckles:.04,lips:.72,relief:.95,
-  hair:0x171416,hairStyle:'long',hairLen:.95,hairVol:1.05,side:1,seed:301,
-  eye:'#24160e',eyeInner:'#382214'
+  skin:0xebc8b0,tone:.78,redness:.88,freckles:.04,stubble:0,lips:.78,relief:.90,
+  hair:0x141114,hairStyle:'long',hairLen:.98,hairVol:1.06,side:1,seed:301,brows:.78,
+  eye:'#20130c',eyeInner:'#341e12',
+  face:{faceLength:-.75,jawWidth:-1.15,chinWidth:-.85,eyeHeight:1.15,eyeTilt:.45,noseWidth:-.85,noseBridge:-.55,lipFullness:.95,browHeight:.75}
  },
  guitar:{
   sex:'m',height:179,mood:'neutral',
   shirt:0x1f2029,shirt2:0x343646,pants:0x283344,shoe:0xe8e6e0,accent:0x363844,
   top:'tee',bottom:'jeans',pattern:'plain',wash:.4,
-  skin:0xe1bc9f,tone:.92,redness:.82,freckles:.05,lips:.45,relief:1.1,
-  hair:0x151316,hairStyle:'swept',hairLen:1.08,hairVol:1.05,side:1,seed:412,
-  eye:'#281910',eyeInner:'#3c2516'
+  skin:0xe1bc9f,tone:.86,redness:.78,freckles:.03,stubble:0,lips:.42,relief:1.05,
+  hair:0x121116,hairStyle:'swept',hairLen:1.12,hairVol:1.08,side:1,seed:412,brows:1.15,
+  eye:'#24160e',eyeInner:'#382214',
+  face:{faceLength:1.15,faceWidth:-.55,jawWidth:.75,chinOut:.95,browRidge:1.05,browHeight:-.80,eyeHeight:-.75,eyeTilt:.45,noseBridge:.95,noseOut:.75,mouthWidth:.55}
  },
  bass:{
   sex:'m',height:181,mood:'neutral',
   shirt:0x2b2430,shirt2:0xd5d2cc,pants:0x22242c,shoe:0x25272e,accent:0x626675,
   top:'tee',bottom:'chinos',pattern:'stripes',wash:.2,
-  skin:0xdfb89b,tone:.98,redness:.8,freckles:.06,lips:.44,relief:1.15,
-  hair:0x241b17,hairStyle:'crop',hairLen:1.15,hairVol:1.0,side:-1,seed:523,
-  eye:'#26180f',eyeInner:'#3a2415'
+  skin:0xdfb89b,tone:1.05,redness:.84,freckles:.10,stubble:0,lips:.52,relief:1.10,
+  hair:0x4a3426,hairStyle:'curly',hairLen:.95,hairVol:.92,side:-1,seed:523,brows:.92,
+  eye:'#332012',eyeInner:'#4c311b',
+  face:{faceLength:-.55,faceWidth:1.05,jawWidth:-.45,chinWidth:.75,eyeSpacing:1.05,eyeHeight:.65,eyeTilt:-.55,noseLength:-.75,noseWidth:.60,lipFullness:.75,browHeight:.65}
  },
  guitar2:{
   sex:'m',height:178,mood:'neutral',
   shirt:0x2e2a26,shirt2:0xcfc7bc,pants:0x1f2430,shoe:0xe4e0d8,accent:0x7a6552,
   top:'tee',bottom:'jeans',pattern:'wide',wash:.32,
-  skin:0xe3bfa4,tone:.90,redness:.82,freckles:.04,lips:.45,relief:1.08,
-  hair:0x191514,hairStyle:'swept',hairLen:1.0,hairVol:1.0,side:-1,seed:856,
-  eye:'#271810',eyeInner:'#3b2517'
+  skin:0xe3bfa4,tone:.96,redness:.82,freckles:.05,stubble:.15,lips:.45,relief:1.08,
+  hair:0x2c201b,hairStyle:'swept',hairLen:1.0,hairVol:1.0,side:-1,seed:856,brows:1.05,
+  eye:'#271810',eyeInner:'#3b2517',
+  face:{faceLength:.75,faceWidth:-.85,jawWidth:.45,browHeight:-.85,eyeSpacing:-.75,noseBridge:1.05,noseLength:.75,mouthWidth:-.45}
  },
  brass:{
   sex:'m',height:180,mood:'happy',
   shirt:0x222633,shirt2:0xd4c8b0,pants:0x1c1e24,shoe:0x1e2026,accent:0xb59148,
   top:'long',bottom:'chinos',pattern:'plain',wash:.16,
-  skin:0xdeb79a,tone:1.02,redness:.85,freckles:.05,lips:.46,relief:1.12,
-  hair:0x181618,hairStyle:'crop',hairLen:1.05,hairVol:1.0,side:1,seed:967,
-  eye:'#281910',eyeInner:'#3c2516'
+  skin:0xdeb79a,tone:1.18,redness:.88,freckles:.06,stubble:.20,lips:.48,relief:1.16,
+  hair:0x181618,hairStyle:'crop',hairLen:1.05,hairVol:1.0,side:1,seed:967,brows:1.18,
+  eye:'#281910',eyeInner:'#3c2516',
+  face:{faceWidth:1.15,jawWidth:1.05,mouthWidth:.85,lipFullness:.85,eyeHeight:.45,noseWidth:.75}
  },
  strings:{
   sex:'f',height:166,mood:'happy',
   shirt:0xdfd8cf,shirt2:0x2b2930,pants:0x232129,shoe:0x252329,accent:0x9e8c7a,
   top:'long',bottom:'chinos',pattern:'plain',wash:.15,
-  skin:0xebd0ba,tone:.74,redness:.8,freckles:.03,lips:.70,relief:.9,
-  hair:0x1b1514,hairStyle:'pony',hairLen:1.0,hairVol:1.0,side:1,seed:1078,
-  eye:'#24160e',eyeInner:'#382214'
+  skin:0xebd0ba,tone:.68,redness:.80,freckles:.03,stubble:0,lips:.70,relief:.86,
+  hair:0x2b1d17,hairStyle:'pony',hairLen:1.0,hairVol:1.0,side:1,seed:1078,brows:.72,
+  eye:'#24160e',eyeInner:'#382214',
+  face:{faceLength:.95,faceWidth:-.75,jawWidth:-.90,browHeight:.95,eyeSpacing:-.55,eyeHeight:.75,noseWidth:-.75,noseLength:.45,lipFullness:.45}
  },
  synth:{
   sex:'f',height:164,mood:'happy',
   shirt:0x2c243a,shirt2:0xe4dff0,pants:0x1f222c,shoe:0xebe8e1,accent:0x9874c9,
   top:'tee',bottom:'jeans',pattern:'plain',wash:.28,
-  skin:0xe8c7ae,tone:.78,redness:.82,freckles:.04,lips:.68,relief:.92,
-  hair:0x1f191d,hairStyle:'bob',hairLen:1.0,hairVol:1.05,side:-1,seed:1189,
-  eye:'#25170f',eyeInner:'#392315'
+  skin:0xe8c7ae,tone:.76,redness:.84,freckles:.05,stubble:0,lips:.68,relief:.88,
+  hair:0x382328,hairStyle:'bob',hairLen:1.0,hairVol:1.06,side:-1,seed:1189,brows:.74,
+  eye:'#25170f',eyeInner:'#392315',
+  face:{faceLength:-1.05,faceWidth:.65,jawWidth:-1.05,chinWidth:-.95,eyeHeight:1.15,eyeSpacing:.75,noseLength:-.85,noseWidth:-.60,lipFullness:.75}
  }
 };
 
@@ -121,8 +130,15 @@ const picks={
  synth:[262,104,-22]
 };
 
-const R=document.getElementById('camera');
+const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme');
 let current='high',hi=null,highLoading=false,low=null,softwareFallback=false;
+const BG_THEMES={
+ rehearsal:{light:'studio',bgA:'#2c303a',bgB:'#14161b',exp:1.08,floor:0x3a2e25,apron:0x1f1915,wall:0x221d19,slatA:0x5c4432,slatB:0x3f3024,showWall:true},
+ white:{light:'studio',bgA:'#f4f3ef',bgB:'#d9d7d0',exp:1.05,floor:0xe7e5df,apron:0xd0cec6,wall:0xf0eee8,slatA:0xe4e1d9,slatB:0xebe9e2,showWall:false},
+ club:{light:'night',bgA:'#171d32',bgB:'#070910',exp:1.30,floor:0x181a24,apron:0x0f1018,wall:0x101321,slatA:0x2d2444,slatB:0x1a1e30,showWall:true},
+ sunset:{light:'daylight',bgA:'#d97b54',bgB:'#2d2240',exp:.88,floor:0x343238,apron:0x222026,wall:0x2c2432,slatA:0x4a3444,slatB:0x362838,showWall:false},
+ minimal:{light:'studio',bgA:'#20222a',bgB:'#0e1015',exp:1.06,floor:0x1e2028,apron:0x14151c,wall:0x161820,slatA:0x262934,slatB:0x1d2029,showWall:true}
+};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 
@@ -283,17 +299,20 @@ function stageSet(T,scene){
 
  const chrome=mat(0xd7dae2,.18,.88),metal=mat(0x8c909c,.32,.75),dark=mat(0x16171d,.75,.12),black=mat(0x0c0d12,.45,.15),gray=mat(0x2b2d36,.6,.1),white=mat(0xefeee8,.26,.04),ivory=mat(0xf5f3eb,.22,.02),ebony=mat(0x111216,.28,.08),walnut=mat(0x4b2c1a,.48,.06),brass=mat(0xcfa34c,.22,.82);
 
- // Clean warm wooden studio stage floor (inspired by Korean live rehearsal room)
- box(760,16,360,mat(0x3a2e25,.76,.05),0,-8,-4);
- box(760,8,12,mat(0x1f1915,.68,.08),0,-4,172);
+ // Clean warm wooden studio stage floor (dynamic theme materials)
+ const floorMat=mat(0x3a2e25,.76,.05),apronMat=mat(0x1f1915,.68,.08);
+ box(760,16,360,floorMat,0,-8,-4);
+ box(760,8,12,apronMat,0,-4,172);
  // Drum rug under drum kit
  box(165,.8,125,mat(0x282930,.92,.02),locations.drums[0],.4,locations.drums[2]+16);
 
- // Warm acoustic wood-slat back wall
- box(700,220,7,mat(0x221d19,.88),0,110,-174);
+ // Warm acoustic wood-slat back wall (toggleable per background theme)
+ const wallGroup=new T.Group();grp.add(wallGroup);
+ const wallMat=mat(0x221d19,.88),slatMatA=mat(0x5c4432,.82),slatMatB=mat(0x3f3024,.82);
+ box(700,220,7,wallMat,0,110,-174,wallGroup);
  for(let i=0;i<24;i++){
   const x=-325+i*28.2;
-  box(3.2,186,2.6,mat(i%3===0?0x5c4432:0x3f3024,.82),x,112,-167);
+  box(3.2,186,2.6,i%3===0?slatMatA:slatMatB,x,112,-167,wallGroup);
  }
 
  // Marshall-style guitar & bass combo amps behind players (Korean band studio look!)
@@ -419,10 +438,10 @@ function stageSet(T,scene){
   return {g:kg,keyMap,minKey,maxKey};
  }
 
- // 1. Vocal boom mic stand
+ // 1. Vocal boom mic stand (placed 4cm further forward & slightly to vocalist's right so arm never clips chest)
  {
   const [vx,vy,vz]=locations.vocal;
-  const mg=new T.Group();mg.position.set(vx+2,0,vz+28);grp.add(mg);
+  const mg=new T.Group();mg.position.set(vx-3,0,vz+33);grp.add(mg);
   tube(14,2.6,black,0,1.3,0,mg,24);
   tube(1.1,132,dark,0,66,0,mg,12);
   tube(1.9,5,chrome,0,132,0,mg,12);
@@ -567,7 +586,18 @@ function stageSet(T,scene){
   if(inst.bow)inst.bow.visible=vis;
  }
 
- return {grp,mesh,box,bar,mat,instrument,ensureInstrument,setInstrumentVisible};
+ function applyTheme(themeKey){
+  const th=BG_THEMES[themeKey]||BG_THEMES.rehearsal;
+  floorMat.color.setHex(th.floor);
+  apronMat.color.setHex(th.apron);
+  wallMat.color.setHex(th.wall);
+  slatMatA.color.setHex(th.slatA);
+  slatMatB.color.setHex(th.slatB);
+  wallGroup.visible=th.showWall;
+  return th;
+ }
+
+ return {grp,mesh,box,bar,mat,instrument,ensureInstrument,setInstrumentVisible,applyTheme};
 }
 
 // -------------------- Real Instrument World-Space Target Calculation --------------------
@@ -582,13 +612,12 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
  const notes=data?.notes||[],recent=data?.recent||[];
 
  if(id==='vocal'){
-  // Calm, soulful live vocalist posture: right hand steady on mic, left hand relaxed near waist/chest with gentle slow phrasing
-  const slowPhrase=Math.sin(t*.85),gentleLift=energy*10+Math.max(0,slowPhrase)*4*energy;
+  // Natural live vocalist: right hand grips mic cleanly in front of right shoulder (no chest clipping),
+  // left arm uses natural stance (reach.l = null) with subtle shoulder clearance so it hangs freely away from ribs!
   return {
-   l:[x+17+slowPhrase*2.2,96+gentleLift,z+10+energy*5],
-   r:[x-2,139+energy*.9,z+16],
-   lh:'relaxed',rh:'grip',
-   lPalm:[-.6,-.5,.3],rPalm:[1,0,0]
+   l:null,
+   r:[x-5,137+energy*.7,z+22],
+   lh:'relaxed',rh:'grip'
   };
  }
 
@@ -708,14 +737,16 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   };
  }
 
- // Drums (Real Right-Handed Kit: +X = drummer's LEFT [Hi-Hat +36, Snare +18, High Tom +13, CrashL +45],
- // -X = drummer's RIGHT [Mid Tom -15, Floor Tom -36, Ride -42, CrashR -45])
+ // Drums (Dynamic Rock Drumming: big stick wind-ups, backbeat snare whips, continuous 8th-note hi-hat/ride drive, tom fills & crash slashes!)
  const inst=set.instrument.drums,st=perf.drums,dg=inst.g;
  const kitPt=(lx,ly,lz)=>localToWorld(T,dg,lx,ly,lz);
 
- let lHit=0,rHit=0,kickHit=0,openHH=false;
- // Natural open rock drumming stance: Left hand on Snare (+18), Right hand on Ride/Hi-Hat (-24..+28)
- let lDest=[18,82,14],rDest=[-24,96,20];
+ let lHit=0,rHit=0,kickHit=0,openHH=false,crashHit=0;
+ // Continuous beat-locked rock groove even between sparse MP3 transients!
+ const beat8=(beat*2)%1; // 8th-note subdivision (0..1)
+ const grooveDrive=playing?Math.max(energy,.32):0;
+ // Default rock stance: Left hand poised for Snare backbeat (+18), Right hand driving Hi-Hat/Ride
+ let lDest=[18,82,14],rDest=[30,98,17];
 
  for(const ev of recent){
   const n=ev.n,h=ev.hit;
@@ -724,16 +755,18 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
    if(h>=lHit){lHit=h;lDest=[18,80,14];}
   }else if(n===42||n===44||n===46){
    if(n===46)openHH=true;
-   if(h>=rHit){rHit=h;rDest=[32,99,17];} // right hand reaches cleanly over to hi-hat
+   if(h>=rHit){rHit=h;rDest=[34,98,17];}
   }else if(n===51||n===53||n===59){
-   if(h>=rHit){rHit=h;rDest=[-40,110,22];}
-   st.cymVel.ride=Math.max(st.cymVel.ride,h*.28);
+   if(h>=rHit){rHit=h;rDest=[-40,109,22];}
+   st.cymVel.ride=Math.max(st.cymVel.ride,h*.36);
   }else if(n===49){
-   if(h>=lHit){lHit=h;lDest=[43,125,33];}
-   st.cymVel.crashL=Math.max(st.cymVel.crashL,h*.55);
+   if(h>=lHit){lHit=h;lDest=[44,124,33];}
+   crashHit=Math.max(crashHit,h);
+   st.cymVel.crashL=Math.max(st.cymVel.crashL,h*.72);
   }else if(n===57){
-   if(h>=rHit){rHit=h;rDest=[-43,128,32];}
-   st.cymVel.crashR=Math.max(st.cymVel.crashR,h*.55);
+   if(h>=rHit){rHit=h;rDest=[-44,127,32];}
+   crashHit=Math.max(crashHit,h);
+   st.cymVel.crashR=Math.max(st.cymVel.crashR,h*.72);
   }else if(n===48||n===50){
    if(h>=lHit){lHit=h;lDest=[13,103,30];}
   }else if(n===45||n===47){
@@ -743,41 +776,61 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   }
  }
 
- const dk=1-Math.exp(-dt*22);
+ // Add natural continuous rock drumming motion during playback (8th-note right-hand hi-hat/ride pulse + backbeat anticipation)
+ if(playing&&rHit<.15){
+  rHit=Math.max(rHit,Math.pow(1-beat8,3)*grooveDrive*.75);
+  // Alternate between Hi-Hat (+34) and Ride (-38) every 8 seconds for lively visual variety
+  if(Math.floor(t/8)%2===1)rDest=[-38,109,22];
+ }
+ if(playing&&lHit<.15){
+  // Anticipatory backbeat groove on beats 2 & 4
+  const backbeat=(beat+.5)%1;
+  lHit=Math.max(lHit,Math.pow(1-backbeat,4)*grooveDrive*.65);
+ }
+
+ const dk=1-Math.exp(-dt*24);
  for(let i=0;i<3;i++){
   st.lTarget[i]=lerp(st.lTarget[i],lDest[i],dk);
   st.rTarget[i]=lerp(st.rTarget[i],rDest[i],dk);
  }
- st.lHit=lHit;st.rHit=rHit;st.kickHit=lerp(st.kickHit,kickHit,1-Math.exp(-dt*28));
- st.hhOpen=lerp(st.hhOpen,openHH?1:0,1-Math.exp(-dt*18));
+ st.lHit=lHit;st.rHit=rHit;st.kickHit=lerp(st.kickHit,kickHit,1-Math.exp(-dt*30));
+ st.hhOpen=lerp(st.hhOpen,openHH?1:0,1-Math.exp(-dt*20));
 
- inst.beaterPivot.rotation.x=st.kickHit*.42;
- inst.hhTop.position.y=inst.hhBaseY+st.hhOpen*1.8;
+ inst.beaterPivot.rotation.x=st.kickHit*.52;
+ inst.hhTop.position.y=inst.hhBaseY+st.hhOpen*2.2;
  for(const k of ['crashL','crashR','ride']){
-  st.cymTilt[k]=lerp(st.cymTilt[k],Math.sin(t*22)*st.cymVel[k],1-Math.exp(-dt*20));
-  st.cymVel[k]*=Math.exp(-dt*3.2);
+  st.cymTilt[k]=lerp(st.cymTilt[k],Math.sin(t*24)*st.cymVel[k],1-Math.exp(-dt*22));
+  st.cymVel[k]*=Math.exp(-dt*2.8);
   const [bx,bz]=inst.baseRot[k];
   inst.cymbals[k].rotation.x=bx+st.cymTilt[k];
-  inst.cymbals[k].rotation.z=bz+st.cymTilt[k]*.5;
+  inst.cymbals[k].rotation.z=bz+st.cymTilt[k]*.55;
  }
 
- // Place drummer's hands comfortably in front of seated torso (z = -6..+4) with wrists snapping down on hits!
- const lLift=3+9*(1-Math.sin(clamp(lHit,0,1)*Math.PI));
- const rLift=3+9*(1-Math.sin(clamp(rHit,0,1)*Math.PI));
- const lHand=kitPt(clamp(st.lTarget[0]*.78+6,6,34),clamp(st.lTarget[1]+lLift,82,118),clamp(st.lTarget[2]-22,-10,8));
- const rHand=kitPt(clamp(st.rTarget[0]*.75-4,-34,18),clamp(st.rTarget[1]+rLift,84,120),clamp(st.rTarget[2]-22,-10,8));
- const lTip=kitPt(st.lTarget[0],st.lTarget[1]+(1-lHit)*4,st.lTarget[2]);
- const rTip=kitPt(st.rTarget[0],st.rTarget[1]+(1-rHit)*4,st.rTarget[2]);
+ // Big, expressive rock drummer wind-up & snap-down stroke!
+ // When hit is high (just struck), hand snaps DOWN onto the drum; between hits, hand cocks UP high!
+ const lStroke=Math.sin(clamp(lHit,0,1)*Math.PI);
+ const rStroke=Math.sin(clamp(rHit,0,1)*Math.PI);
+ const lWindUp=playing?(1-lStroke)*(14+14*grooveDrive)+crashHit*10:2;
+ const rWindUp=playing?(1-rStroke)*(12+13*grooveDrive)+crashHit*10:2;
 
- // Sticks extend forward from each hand right onto the struck drumhead/cymbal
+ // Keep elbows open & hands cleanly separated (left hand +X side, right hand -X to center, right slightly higher over snare)
+ const lHand=kitPt(clamp(st.lTarget[0]*.78+10,12,38),clamp(st.lTarget[1]+lWindUp,86,132),clamp(st.lTarget[2]-16,-4,14));
+ const rHand=kitPt(clamp(st.rTarget[0]*.65-10,-36,4),clamp(st.rTarget[1]+rWindUp+4,92,138),clamp(st.rTarget[2]-16,-4,14));
+
+ // Stick tips cock UP sharply on wind-up and whip DOWN flat onto the drumhead/cymbal at impact!
+ const lTipY=st.lTarget[1]+(playing?(1-lStroke)*(22+12*grooveDrive):4);
+ const rTipY=st.rTarget[1]+(playing?(1-rStroke)*(20+12*grooveDrive):4);
+ const lTip=kitPt(st.lTarget[0],lTipY,st.lTarget[2]);
+ const rTip=kitPt(st.rTarget[0],rTipY,st.rTarget[2]);
+
  for(const [i,hand,tip] of [[0,lHand,lTip],[1,rHand,rTip]]){
   const s=inst.sticks[i],A=new T.Vector3(...hand),B=new T.Vector3(...tip);
   const dir=B.clone().sub(A).normalize();
-  s.position.copy(A.clone().addScaledVector(dir,13));
+  s.position.copy(A.clone().addScaledVector(dir,14));
   s.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir);
  }
 
- return {l:lHand,r:rHand,lh:'grip',rh:'grip',lPalm:[0,-1,0],rPalm:[0,-1,0]};
+ return {l:lHand,r:rHand,lh:'grip',rh:'grip'};
 }
 
 // -------------------- Lite Mode Human Fallback --------------------
@@ -807,7 +860,8 @@ function lowHuman(T,set,id){
   const yaw=stances[id]?.yaw||0,cy=Math.cos(-yaw),sy=Math.sin(-yaw);
   for(const [side,point] of [[-1,tar.r],[1,tar.l]]){
    const a=arms[side];
-   const dx=(point[0]-x)/sc,dy=(point[1]-y)/sc,dz=(point[2]-z)/sc;
+   const pt=point||[x+side*20*sc,y+86*sc,z+4*sc];
+   const dx=(pt[0]-x)/sc,dy=(pt[1]-y)/sc,dz=(pt[2]-z)/sc;
    const q=[dx*cy+dz*sy,dy,-dx*sy+dz*cy];
    const shoulder=[side*19,137,0],elbow=[side*(28+Math.abs(q[0])*.05),112+q[1]*.035,14];
    aim(a.u,shoulder,elbow);aim(a.f,elbow,q);a.hand.position.set(...q);a.hand.quaternion.copy(a.f.quaternion);
@@ -883,6 +937,7 @@ function ensureLow(){
  syncLineup(roleIds);
  low={
   syncLineup,
+  setTheme(k){const th=set.applyTheme(k);scene.background.set(th.bgA);},
   resize(){const {width,height}=vp.getBoundingClientRect();renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();},
   draw(s,dt){
    for(const id of roleIds){
@@ -932,8 +987,15 @@ async function setupHi(){
   const c=configs[id],st=stances[id]||{yaw:0,hips:[0,-2,0],feet:{l:[14,0,-4],r:[-14,0,6]}};
   let r=structuredClone(DEFAULT);
   if(c.sex==='f')r=setSex(r,'f');
+  if(c.face){
+   for(const [metric,sdDelta] of Object.entries(c.face)){
+    if(measures.d[metric]){
+     r.coef=measures.set(metric,measures.get(metric,r.coef)+sdDelta*measures.sd(metric),r.coef);
+    }
+   }
+  }
   r.name=id;r.light='studio';r.mood=c.mood;r.scale.height=c.height;
-  r.skin={...r.skin,tone:c.tone,redness:c.redness,freckles:c.freckles,stubble:0,lips:c.lips,relief:c.relief};
+  r.skin={...r.skin,tone:c.tone,redness:c.redness,freckles:c.freckles,stubble:c.stubble||0,lips:c.lips,relief:c.relief};
   r.eyes={...r.eyes,color:c.eye,inner:c.eyeInner,pupil:.38,ring:.84};
   r.clothes={
    ...r.clothes,
@@ -944,7 +1006,7 @@ async function setupHi(){
   r.hair={
    ...r.hair,
    style:c.hairStyle,color:hex(c.hair),density:.38,length:c.hairLen,volume:c.hairVol,
-   side:c.side,seed:c.seed,brows:c.sex==='f'?.82:1.05,lashes:c.sex==='f'?1.28:1.0
+   side:c.side,seed:c.seed,brows:c.brows??(c.sex==='f'?.82:1.05),lashes:c.sex==='f'?1.28:1.0
   };
   lab.load(r);await lab.ready;
   h.motion.teleport(locations[id][0],locations[id][2],st.yaw);
@@ -1013,8 +1075,8 @@ async function setupHi(){
     const activeE=s.playing?Math.max(d.energy,bandE*.45,.16):0;
     const highPitch=d.notes?.length?clamp((d.notes[0].n-62)/18,0,1):0;
 
-    h.motion.reach.l={pos:q.l,hand:q.lh,palm:q.lPalm,at:.55,w:1,rate:24};
-    h.motion.reach.r={pos:q.r,hand:q.rh,palm:q.rPalm,at:.55,w:1,rate:24};
+    h.motion.reach.l=q.l?{pos:q.l,hand:q.lh,palm:q.lPalm,at:.55,w:1,rate:24}:null;
+    h.motion.reach.r=q.r?{pos:q.r,hand:q.rh,palm:q.rPalm,at:.55,w:1,rate:24}:null;
 
     const lookCrowd=s.playing&&Math.sin(s.time*.55+idx*1.7)>0;
     h.motion.look=[
@@ -1039,6 +1101,16 @@ async function setupHi(){
 
     h.motion.pre=(p)=>{
      const P=h.rig.P;
+     if(id==='vocal'){
+      // Keep left arm naturally relaxed & clear of torso even in standby
+      if(P.l_uparm_rz!==undefined)p[P.l_uparm_rz]+=.16;
+      if(P.l_elbow_bend!==undefined)p[P.l_elbow_bend]+=.22;
+      if(P.r_uparm_rz!==undefined)p[P.r_uparm_rz]+=.10;
+     }else if(id==='drums'){
+      // Keep drummer's elbows naturally open outward (never pinned to ribs)
+      if(P.l_uparm_rz!==undefined)p[P.l_uparm_rz]+=.16;
+      if(P.r_uparm_rz!==undefined)p[P.r_uparm_rz]+=.16;
+     }
      if(!s.playing)return;
 
      if(id==='vocal'){
@@ -1075,12 +1147,14 @@ async function setupHi(){
       p[P.neck_bend]+=.05*beatSin*activeE;
       p[P.head_bend]+=.10*beatSin*activeE+(d.hit||0)*.04;
      }else if(id==='drums'){
-      const kitAim=clamp((perf.drums.rTarget[0]+perf.drums.lTarget[0])/95,-.45,.45);
-      p[P.spine_twist1]+=kitAim*.24;
-      p[P.spine_lean0]+=kitAim*.09+halfSin*.04*activeE;
-      p[P.spine_bend0]+=.06+.05*(perf.drums.lHit+perf.drums.rHit)*.5;
-      p[P.neck_bend]+=.07*beatSin*activeE;
-      p[P.head_bend]+=.14*beatSin*activeE+perf.drums.lHit*.09;
+      // Energetic rock drummer: big shoulder/torso twist toward active kit piece, dynamic headbanging & upper-body pump!
+      const kitAim=clamp((perf.drums.rTarget[0]+perf.drums.lTarget[0])/85,-.55,.55);
+      const hitPulse=Math.max(perf.drums.lHit,perf.drums.rHit);
+      p[P.spine_twist1]+=kitAim*.36+halfSin*.08*activeE;
+      p[P.spine_lean0]+=kitAim*.16+halfSin*.09*activeE;
+      p[P.spine_bend0]+=.09+.11*hitPulse+.07*beatSin*activeE;
+      p[P.neck_bend]+=.10*beatSin*activeE+.06*hitPulse;
+      p[P.head_bend]+=.22*beatSin*activeE+perf.drums.lHit*.15;
      }else if(id==='brass'||id==='strings'){
       p[0]+=halfSin*.35*activeE;
       p[1]-=beatBounce*.22*activeE;
@@ -1094,7 +1168,15 @@ async function setupHi(){
   }
   stage.render();
  }
- return {draw,syncLineup,resize(){const {width,height}=vp.getBoundingClientRect();stage.resize(width,height,Math.min(devicePixelRatio,1.0))}};
+ function setTheme(k){
+  const th=set.applyTheme(k);
+  stage.light(th.light);
+  stage.bgA.value.set(th.bgA);
+  stage.bgB.value.set(th.bgB);
+  stage.exposure.value=th.exp;
+ }
+ setTheme(bgSelect?.value||'rehearsal');
+ return {draw,syncLineup,setTheme,resize(){const {width,height}=vp.getBoundingClientRect();stage.resize(width,height,Math.min(devicePixelRatio,1.0))}};
 }
 
 // Listen for dynamic MIDI lineup changes from player.js
@@ -1144,11 +1226,79 @@ async function activateHigh(){
 function resize(){low?.resize();hi?.resize();}
 new ResizeObserver(resize).observe(vp);
 
+bgSelect?.addEventListener('change',()=>{
+ const k=bgSelect.value;
+ hi?.setTheme(k);
+ low?.setTheme(k);
+});
+
 quality.onclick=async()=>{
  if(highLoading)return;
  if(current==='high'){switchToLite();return;}
  await activateHigh();
 };
+
+// -------------------- Video + Audio Stage Recorder (WebM / MP4 local download) --------------------
+const recordBtn=document.getElementById('recordBtn');
+let mediaRec=null,recChunks=[],recTimer=null,recStart=0;
+
+function stopRecording(){
+ if(mediaRec&&mediaRec.state!=='inactive')mediaRec.stop();
+}
+
+function startRecording(){
+ const activeCanvas=current==='high'?hc:canvas;
+ if(!activeCanvas?.captureStream||typeof MediaRecorder==='undefined'){
+  window.riffError('이 브라우저는 캔버스 동영상 녹화(MediaRecorder)를 지원하지 않습니다.');
+  return;
+ }
+ try{
+  const vStream=activeCanvas.captureStream(30);
+  const aStream=window.riffAudioStream?.();
+  const tracks=[...vStream.getVideoTracks(),...(aStream?aStream.getAudioTracks():[])];
+  const combined=new MediaStream(tracks);
+  const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  mediaRec=new MediaRecorder(combined,mime?{mimeType:mime,videoBitsPerSecond:6000000,audioBitsPerSecond:192000}:{videoBitsPerSecond:6000000});
+  recChunks=[];
+  mediaRec.ondataavailable=e=>{if(e.data?.size>0)recChunks.push(e.data);};
+  mediaRec.onstop=()=>{
+   clearInterval(recTimer);recTimer=null;
+   if(recordBtn){recordBtn.classList.remove('recording');recordBtn.textContent='⏺ 녹화';}
+   if(!recChunks.length)return;
+   const type=mediaRec.mimeType||'video/webm';
+   const ext=type.includes('mp4')?'mp4':'webm';
+   const blob=new Blob(recChunks,{type});
+   const url=URL.createObjectURL(blob);
+   const a=document.createElement('a');
+   const safeName=(window.riffSongName?.()||'rockband').replace(/[^\w가-힣-]+/g,'_');
+   a.href=url;a.download=safeName+'-rockband.'+ext;
+   document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),4000);
+   recChunks=[];
+  };
+  mediaRec.start(250);
+  recStart=Date.now();
+  if(recordBtn){
+   recordBtn.classList.add('recording');
+   const updateRec=()=>{
+    const sec=Math.floor((Date.now()-recStart)/1000);
+    recordBtn.textContent='⏹ 녹화 중 '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+   };
+   updateRec();
+   recTimer=setInterval(updateRec,500);
+  }
+ }catch(e){
+  console.error(e);
+  window.riffError('녹화를 시작하지 못했어요: '+e.message);
+ }
+}
+
+if(recordBtn){
+ recordBtn.onclick=()=>{
+  if(mediaRec&&mediaRec.state==='recording')stopRecording();
+  else startRecording();
+ };
+}
 
 // Realistic 5-piece Korean band is the default on startup (auto-expands if MIDI needs more members)
 activateHigh();

@@ -1,5 +1,14 @@
 'use strict';
-let audioCtx=null,player=null,score=null,audioMode=null,currentRawAudio=null,loadedName='NEON CIRCUIT',loaded=false,volume=.75;
+let audioCtx=null,recordDest=null,player=null,score=null,audioMode=null,currentRawAudio=null,loadedName='NEON CIRCUIT',loaded=false,volume=.75;
+function getRecordDest(){
+ const ctx=resumeAudio();
+ if(!ctx)return null;
+ if(!recordDest&&ctx.createMediaStreamDestination)recordDest=ctx.createMediaStreamDestination();
+ return recordDest;
+}
+window.riffRecordDest=getRecordDest;
+window.riffAudioStream=()=>getRecordDest()?.stream||null;
+window.riffSongName=()=>loadedName||'rockband';
 const $=id=>document.getElementById(id);
 
 const BASE_ROLES=[
@@ -199,6 +208,7 @@ function createAudioBandPlayer(audioBuffer){
    gain=ctx.createGain();gain.gain.value=volume;
    analyser=ctx.createAnalyser();analyser.fftSize=fftSize;analyser.smoothingTimeConstant=.72;
    gain.connect(analyser).connect(ctx.destination);
+   const rec=getRecordDest();if(rec)gain.connect(rec);
    freqData=new Uint8Array(analyser.frequencyBinCount);
    floatData=new Float32Array(analyser.frequencyBinCount);
    prevBins=new Float32Array(analyser.frequencyBinCount);
@@ -320,6 +330,7 @@ function createMultiStemPlayer(stemBuffers){
   const ctx=resumeAudio();if(!ctx)throw Error('오디오를 사용할 수 없습니다.');
   if(!masterGain){
    masterGain=ctx.createGain();masterGain.gain.value=volume;masterGain.connect(ctx.destination);
+   const rec=getRecordDest();if(rec)masterGain.connect(rec);
    for(const k of stemKeys){
     const g=ctx.createGain(),an=ctx.createAnalyser();
     an.fftSize=fftSize;an.smoothingTimeConstant=.68;
