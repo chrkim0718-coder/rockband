@@ -54,7 +54,7 @@ const configs={
   face:{faceLength:-.65,faceWidth:.85,jawWidth:1.35,chinWidth:1.05,foreheadHeight:-.75,browRidge:.85,eyeWidth:-.65,noseWidth:.95,mouthWidth:.95,earOut:.55}
  },
  vocal:{
-  sex:'f',height:167,mood:'happy',
+  sex:'f',height:167,mood:'neutral',
   shirt:0xeae7e1,shirt2:0x22232b,pants:0x1b1d24,shoe:0x1e1f24,accent:0xd8d4cc,
   top:'tee',bottom:'jeans',pattern:'plain',wash:.25,
   skin:0xebc8b0,tone:.78,redness:.88,freckles:.04,stubble:0,lips:.78,relief:.90,
@@ -63,7 +63,7 @@ const configs={
   face:{faceLength:-.75,jawWidth:-1.15,chinWidth:-.85,eyeHeight:1.15,eyeTilt:.45,noseWidth:-.85,noseBridge:-.55,lipFullness:.95,browHeight:.75}
  },
  vocal_m:{
-  sex:'m',height:178,mood:'happy',
+  sex:'m',height:178,mood:'neutral',
   shirt:0xe6e4de,shirt2:0x1e2028,pants:0x191b22,shoe:0x1d1f24,accent:0xd0ccc4,
   top:'tee',bottom:'jeans',pattern:'plain',wash:.22,
   skin:0xe3bfa4,tone:.88,redness:.82,freckles:.04,stubble:.08,lips:.52,relief:1.06,
@@ -1235,22 +1235,23 @@ async function setupHi(){
     ];
 
     if(id==='vocal'){
-     // Strictly ONLY sing / open mouth when vocal energy is actually present, with expressive jaw opening!
-     if(s.playing&&playE>.08&&d.mouth){
+     // Strictly closed mouth when STANDBY or silent intro; expressive formant lip-sync ONLY when singing!
+     if(!s.playing||playE<=.12){
+      h.face.talk=0;
+      if(!s.playing)h.face.extra.fill(0);
+      else for(let i=0;i<72;i++)h.face.extra[i]*=.65;
+     }else if(d.mouth){
       h.face.talk=0;
       const boosted={
        ...d.mouth,
-       jawDrop:clamp((d.mouth.jawDrop||0)*1.55+playE*.22,0,.95),
-       lowerLipDepressor:clamp((d.mouth.lowerLipDepressor||0)*1.35+playE*.12,0,.85)
+       jawDrop:clamp((d.mouth.jawDrop||0)*1.35+playE*.16,0,.88),
+       lowerLipDepressor:clamp((d.mouth.lowerLipDepressor||0)*1.2+playE*.10,0,.78)
       };
       const ex=expandFace(boosted);
-      for(let i=0;i<72;i++)h.face.extra[i]=lerp(h.face.extra[i],ex[i],.55);
-     }else if(s.playing&&playE>.10){
-      for(let i=0;i<72;i++)h.face.extra[i]*=.75;
-      h.face.talk=Math.min(1.3,playE*1.35+(d.hit||0)*.25);
+      for(let i=0;i<72;i++)h.face.extra[i]=lerp(h.face.extra[i],ex[i],.52);
      }else{
       for(let i=0;i<72;i++)h.face.extra[i]*=.7;
-      h.face.talk=0;
+      h.face.talk=Math.min(1.25,playE*1.3+(d.hit||0)*.22);
      }
     }
 

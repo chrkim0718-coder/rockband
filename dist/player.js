@@ -437,12 +437,12 @@ function createAudioBandPlayer(audioBuffer){
    if(chord)roles.guitar.chord=chord;
   }
 
-  // 5. Vocal: Human Studio dB-calibrated formant listener + realistic Mid/Side gate (works on reverb-rich pop/rock vocals too!)
+  // 5. Vocal: balanced Mid/Side + formant gate (stays closed in STANDBY & quiet intros, opens cleanly when singing!)
   const fm=formant(floatData,binHz,dt);
   const centerRatio=vocMid.avg/(vocSide.avg+.03);
-  const vocRaw=(vocMid.avg>.13&&centerRatio>.92)?Math.min(1,Math.max(fm.level,(vocMid.avg-.10)*2.4)):0;
-  vocSmooth+=(vocRaw-vocSmooth)*(1-Math.exp(-dt*14));
-  if(vocSmooth>.08){
+  const vocRaw=(vocMid.avg>.17&&centerRatio>1.05&&fm.level>.22)?Math.min(1,Math.max(fm.level*.9,(vocMid.avg-.14)*2.4)):0;
+  vocSmooth+=(vocRaw-vocSmooth)*(1-Math.exp(-dt*(vocRaw>vocSmooth?12:18)));
+  if(vocSmooth>.12){
    roles.vocal.mouth=fm.expr;
    const vNote=hzToMidi(vocMid.peakHz,55,81);
    const ev={n:vNote,time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vocMid.flux*9+.25)};
