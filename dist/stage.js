@@ -625,9 +625,16 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   const inst=set.ensureInstrument(id),st=perf[id];
   const tuning=id==='bass'?BASS_TUNING:GUITAR_TUNING;
   const v=solveFretboardVoicing(notes,tuning,st.fret);
+  const targetFret=(id!=='bass'&&v.isChord&&data?.chord)?data.chord.fret:v.fret;
   const k=1-Math.exp(-dt*18);
-  st.fret=lerp(st.fret,v.fret,k);
+  st.fret=lerp(st.fret,targetFret,k);
   st.str=lerp(st.str,v.str,k);
+
+  // Subtle dynamic rock-tilt on the guitar/bass itself when rocking out
+  const baseZ=id==='bass'?.46:.40;
+  const rockTilt=playing?Math.sin(beat*Math.PI*2)*.035*Math.max(energy,.25):0;
+  inst.g.rotation.z=baseZ+rockTilt;
+  inst.g.updateMatrixWorld(true);
 
   const fretX=inst.bridgeX+inst.scale/Math.pow(2,st.fret/12);
   const strY=((inst.nStrings-1)/2-st.str)*(inst.neckW*.72/(inst.nStrings-1));
@@ -646,10 +653,11 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
    pickY=Math.sin(beat*Math.PI*2)*.6;
   }
   const rWorld=localToWorld(T,inst.g,pickX,pickY,6.5);
-  // Left palm faces UP under neck; right palm faces inward toward strings
+  // Real per-chord individual finger pose (Open C/G/Em, Major/Minor Barre, Power Chord, Lead)
+  const lhPose=id==='bass'?'grip':(v.isChord&&data?.chord?.form)?data.chord.form:(v.isChord?'chord_power':'pinch');
   return {
    l:lWorld,r:rWorld,
-   lh:v.isChord?'grip':'pinch',rh:id==='bass'?'relaxed':'pinch',
+   lh:lhPose,rh:id==='bass'?'relaxed':'pinch',
    lPalm:[0,1,.2],rPalm:[0,0,-1]
   };
  }
@@ -957,7 +965,16 @@ function ensureLow(){
 
 // -------------------- Realistic Human Lab Renderer Setup (Default) --------------------
 async function setupHi(){
- const {Stage,THREE:T}=await import('./human/js/gfx.js'),{Human}=await import('./human/js/human.js'),{HumanLab}=await import('./human/js/api.js'),{Measures,DEFAULT,setSex}=await import('./human/js/recipe.js'),{expand:expandFace}=await import('./human/js/face.js');
+ const {Stage,THREE:T}=await import('./human/js/gfx.js'),{Human}=await import('./human/js/human.js'),{HumanLab}=await import('./human/js/api.js'),{Measures,DEFAULT,setSex}=await import('./human/js/recipe.js'),{expand:expandFace}=await import('./human/js/face.js'),{HANDS}=await import('./human/js/hands.js');
+ // Register real guitar chord individual-finger poses into Human Lab's HANDS dictionary
+ Object.assign(HANDS,{
+  chord_barre_maj:{index:[.12,.10,.06,.14],middle:[.62,.95,.65,.02],ring:[.76,1.06,.76,-.05],pinky:[.82,1.02,.72,-.12],thumb:[.52,.12,.18,.14,.32,.38]},
+  chord_barre_min:{index:[.12,.10,.06,.14],middle:[.26,.32,.18,.02],ring:[.78,1.08,.78,-.05],pinky:[.84,1.04,.74,-.12],thumb:[.52,.12,.18,.14,.32,.38]},
+  chord_power:{index:[.52,.78,.55,.14],middle:[.18,.22,.12,.02],ring:[.68,.92,.68,-.10],pinky:[.72,.88,.64,-.20],thumb:[.48,.10,.16,.12,.28,.35]},
+  chord_open_c:{index:[.72,1.05,.80,.14],middle:[.58,.88,.65,.02],ring:[.46,.76,.58,-.12],pinky:[.24,.30,.18,-.16],thumb:[.46,.14,.16,.12,.30,.36]},
+  chord_open_g:{index:[.64,.92,.70,.16],middle:[.44,.74,.58,.06],ring:[.76,1.04,.78,-.08],pinky:[.80,1.02,.74,-.18],thumb:[.48,.12,.16,.12,.28,.36]},
+  chord_open_em:{index:[.24,.32,.18,.10],middle:[.72,1.05,.78,.02],ring:[.76,1.06,.78,-.02],pinky:[.28,.36,.20,-.12],thumb:[.45,.12,.15,.12,.28,.34]}
+ });
  const stage=new Stage(hc,{webgl:true});
  await stage.init();
  stage.light('studio');
@@ -1123,21 +1140,27 @@ async function setupHi(){
       p[P.neck_bend]+=.03*d.energy-.04*highPitch;
       p[P.head_bend]+=.055*beatSin*activeE-.05*highPitch;
      }else if(id==='guitar'||id==='guitar2'){
-      const soloFeel=d.energy>.55&&highPitch>.3?1:0;
-      p[0]+=halfSin*(.45+.55*activeE);
-      p[1]-=(beatBounce*.32+kickP*.26)*activeE;
-      p[P.spine_bend0]+=(soloFeel?-.12:.06)*activeE+.05*beatSin*activeE;
-      p[P.spine_lean0]+=halfSin*.11*activeE;
-      p[P.spine_twist1]+=(soloFeel?.18:-.09)*Math.sin(s.time*1.9+idx)*activeE;
-      p[P.neck_bend]+=.08*beatSin*activeE;
-      p[P.head_bend]+=.14*beatSin*activeE+(d.hit||0)*.05;
+      // Energetic rock guitarist: forward torso lean on heavy riffs, deep headbanging on beats, knee-bounce & solo lean-back!
+      const soloFeel=d.energy>.62&&highPitch>.38?1:0;
+      const heavyLean=soloFeel?-.16:(.14+.16*activeE);
+      const headBang=(.24+.12*bandE)*beatSin*activeE;
+      p[0]+=halfSin*(.65+.75*activeE);
+      p[1]-=(beatBounce*.48+kickP*.36)*activeE;
+      p[P.spine_bend0]+=heavyLean+.10*beatSin*activeE;
+      p[P.spine_bend1]+=(soloFeel?-.08:.08)*activeE+.06*beatSin*activeE;
+      p[P.spine_lean0]+=halfSin*.15*activeE;
+      p[P.spine_twist1]+=(soloFeel?.24:-.14)*Math.sin(s.time*1.85+idx)*activeE;
+      p[P.neck_bend]+=.14*beatSin*activeE+(soloFeel?-.08:.06)*activeE;
+      p[P.head_bend]+=headBang+(d.hit||0)*.08;
      }else if(id==='bass'){
-      p[0]+=halfSin*.52*activeE;
-      p[1]-=(kickP*.46+beatBounce*.28)*activeE;
-      p[P.spine_lean0]+=halfSin*.10*activeE;
-      p[P.spine_bend0]+=.06*kickP+.04*beatSin*activeE;
-      p[P.neck_bend]+=.07*beatSin*activeE;
-      p[P.head_bend]+=.13*beatSin*activeE+.07*kickP;
+      // Rock bassist: deep kick-locked knee bounce, forward pocket lean & strong rhythmic head-nodding!
+      p[0]+=halfSin*.68*activeE;
+      p[1]-=(kickP*.55+beatBounce*.38)*activeE;
+      p[P.spine_lean0]+=halfSin*.14*activeE;
+      p[P.spine_bend0]+=.12*activeE+.09*kickP+.07*beatSin*activeE;
+      p[P.spine_bend1]+=.06*activeE+.05*beatSin*activeE;
+      p[P.neck_bend]+=.12*beatSin*activeE;
+      p[P.head_bend]+=.22*beatSin*activeE+.10*kickP;
      }else if(id==='keys'||id==='synth'){
       const regLean=clamp((perf[id].rx+perf[id].lx)/120,-.5,.5);
       p[1]-=beatBounce*.22*activeE;

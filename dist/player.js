@@ -83,6 +83,93 @@ function createFormantListener(){
  };
 }
 
+// -------------------- 12-Semitone Chroma Chord Detector & Real Guitar Chord Voicings --------------------
+const NOTE_NAMES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const CHORD_TEMPLATES=[];
+for(let r=0;r<12;r++){
+ const mk=(ivs,q)=>{const v=new Float32Array(12);for(const [iv,w] of ivs)v[(r+iv)%12]=w;return {root:r,quality:q,name:NOTE_NAMES[r]+(q==='min'?'m':q==='5'?'5':''),vec:v};};
+ CHORD_TEMPLATES.push(mk([[0,1.25],[4,1.0],[7,.95]],'maj'));
+ CHORD_TEMPLATES.push(mk([[0,1.25],[3,1.0],[7,.95]],'min'));
+ CHORD_TEMPLATES.push(mk([[0,1.3],[7,1.05]],'5'));
+}
+
+// Standard real guitar chord dictionary: exact fret position, 6-string voicing, and Human Lab finger pose!
+function guitarChordInfo(root,quality){
+ const name=NOTE_NAMES[root]+(quality==='min'?'m':quality==='5'?'5':'');
+ // Open chords (first position)
+ if(quality==='maj'){
+  if(root===0)return {name,root,quality,fret:1.5,form:'chord_open_c',notes:[48,52,55,60,64]}; // C
+  if(root===7)return {name,root,quality,fret:2.5,form:'chord_open_g',notes:[43,47,50,55,59,67]}; // G
+  if(root===2)return {name,root,quality,fret:2.3,form:'chord_open_g',notes:[50,57,62,66]}; // D
+  if(root===9)return {name,root,quality,fret:2.0,form:'chord_open_em',notes:[45,52,57,61,64]}; // A
+  if(root===4)return {name,root,quality,fret:1.5,form:'chord_open_c',notes:[40,47,52,56,59,64]}; // E
+  // E-shape Major Barre chord (F=1F, F#=2F, Ab=4F, Bb=6F, B=7F, C#=9F, Eb=11F)
+  const f=((root-4)+12)%12||12;
+  return {name,root,quality,fret:f,form:'chord_barre_maj',notes:[40+f,47+f,52+f,56+f,59+f]};
+ }
+ if(quality==='min'){
+  if(root===4)return {name,root,quality,fret:2.0,form:'chord_open_em',notes:[40,47,52,55,59,64]}; // Em
+  if(root===9)return {name,root,quality,fret:1.5,form:'chord_open_c',notes:[45,52,57,60,64]}; // Am
+  if(root===2)return {name,root,quality,fret:2.0,form:'chord_open_c',notes:[50,57,62,65]}; // Dm
+  const f=((root-4)+12)%12||12;
+  return {name,root,quality,fret:f,form:'chord_barre_min',notes:[40+f,47+f,52+f,55+f,59+f]};
+ }
+ // Power chord (5th) on 6th or 5th string
+ const f6=((root-4)+12)%12;
+ const f=f6<=9?f6:((root-9)+12)%12;
+ const base=f6<=9?40+f:45+f;
+ return {name,root,quality:'5',fret:Math.max(1,f),form:'chord_power',notes:[base,base+7,base+12]};
+}
+
+function createChromaDetector(){
+ const smooth=new Float32Array(12);
+ let current=null,holdTimer=0,candidate=null,candCount=0;
+ function match(chroma,dt){
+  let sum=0;for(let i=0;i<12;i++)sum+=chroma[i];
+  if(sum<.06)return current;
+  const k=1-Math.exp(-dt*9);
+  for(let i=0;i<12;i++)smooth[i]+=(chroma[i]/sum-smooth[i])*k;
+  let best=null,bestScore=-1;
+  for(const tpl of CHORD_TEMPLATES){
+   let dot=0,normT=0;
+   for(let i=0;i<12;i++){dot+=smooth[i]*tpl.vec[i];normT+=tpl.vec[i]*tpl.vec[i];}
+   const score=dot/Math.sqrt(normT);
+   if(score>bestScore){bestScore=score;best=tpl;}
+  }
+  if(!best||bestScore<.22)return current;
+  holdTimer=Math.max(0,holdTimer-dt);
+  if(!current){current=guitarChordInfo(best.root,best.quality);holdTimer=.22;return current;}
+  if(best.name===current.name){candCount=0;return current;}
+  if(candidate===best.name)candCount++;else{candidate=best.name;candCount=1;}
+  if(candCount>=3&&holdTimer<=0){
+   current=guitarChordInfo(best.root,best.quality);
+   holdTimer=.24;candCount=0;
+  }
+  return current;
+ }
+ function fromSpectrum(u8,binHz,dt,loHz=85,hiHz=2200){
+  const chroma=new Float32Array(12);
+  const a=Math.max(1,Math.floor(loHz/binHz)),b=Math.min(u8.length-1,Math.ceil(hiHz/binHz));
+  for(let i=a;i<=b;i++){
+   const v=u8[i]/255;if(v<.08)continue;
+   const hz=i*binHz;
+   const midi=69+12*Math.log2(hz/440);
+   const pc=((Math.round(midi)%12)+12)%12;
+   chroma[pc]+=v*v;
+  }
+  return match(chroma,dt);
+ }
+ function fromNotes(noteList,bassRoot,dt){
+  const chroma=new Float32Array(12);
+  for(const n of noteList)chroma[((n%12)+12)%12]+=1;
+  if(bassRoot!=null)chroma[((bassRoot%12)+12)%12]+=1.35;
+  return match(chroma,dt);
+ }
+ return {fromSpectrum,fromNotes};
+}
+
+let midiChroma=createChromaDetector();
+
 function classifyParts(parts){
  const map=new Map(),extras=new Set(),guitarParts=[],keyParts=[],synthParts=[];
  for(const p of parts){
@@ -190,7 +277,7 @@ function createAudioBandPlayer(audioBuffer){
  let offset=0,startedAt=0,rate=1,playing=false,finished=false,source=null,gain=null,analyser=null;
  const dur=audioBuffer.duration,fftSize=2048;
  let freqData=null,floatData=null,prevBins=null;
- const recentDrums=[],formant=createFormantListener();
+ const recentDrums=[],formant=createFormantListener(),chromaDet=createChromaDetector();
  let estBpm=118,lastKickAt=-1,beatAcc=0,lastSampleAt=0;
 
  function stopNode(){if(source){try{source.onended=null;source.stop();source.disconnect();}catch{}source=null;}}
@@ -260,8 +347,16 @@ function createAudioBandPlayer(audioBuffer){
   const bNote=hzToMidi(bassB.peakHz,28,55),bE=Math.min(1,bassB.avg*1.35);
   if(bE>.14){const ev={n:bNote,time:t,duration:.2,velocity:100,age:0,hit:Math.min(1,bassB.flux*8+.25)};roles.bass.notes.push(ev);roles.bass.note=ev;roles.bass.hit=ev.hit;roles.bass.energy=bE;}
 
-  const gRoot=hzToMidi(gtrB.peakHz,40,76),gE=Math.min(1,gtrB.avg*1.55);
-  if(gE>.12){const hit=Math.min(1,gtrB.flux*10+.25),ev1={n:gRoot,time:t,duration:.22,velocity:100,age:0,hit};roles.guitar.notes.push(ev1);if(gE>.32)roles.guitar.notes.push({n:Math.min(79,gRoot+7),time:t,duration:.22,velocity:95,age:0,hit});roles.guitar.note=ev1;roles.guitar.hit=hit;roles.guitar.energy=gE;}
+  // 12-semitone Chroma real chord detection for MP3!
+  const chord=chromaDet.fromSpectrum(freqData,binHz,dt,82,2200);
+  const gE=Math.min(1,gtrB.avg*1.55);
+  if(gE>.12){
+   const hit=Math.min(1,gtrB.flux*10+.25);
+   const notesToPlay=chord?chord.notes:[hzToMidi(gtrB.peakHz,40,76)];
+   for(const p of notesToPlay)roles.guitar.notes.push({n:p,time:t,duration:.22,velocity:100,age:0,hit});
+   roles.guitar.note=roles.guitar.notes[0];roles.guitar.hit=hit;roles.guitar.energy=gE;
+   if(chord)roles.guitar.chord=chord;
+  }
 
   // Human Studio formant lip-sync on vocal band
   const fm=formant(floatData,binHz,dt);
@@ -269,11 +364,16 @@ function createAudioBandPlayer(audioBuffer){
   roles.vocal.mouth=fm.expr;
   if(vE>.08){const ev={n:vNote,time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vocB.flux*9+.2)};roles.vocal.notes.push(ev);roles.vocal.note=ev;roles.vocal.hit=ev.hit;roles.vocal.energy=vE;}
 
-  const kRoot=hzToMidi(keyB.peakHz,48,79),kE=Math.min(1,keyB.avg*1.5);
-  if(kE>.12){const hit=Math.min(1,keyB.flux*9+.2);roles.keys.notes.push({n:Math.max(36,kRoot-12),time:t,duration:.22,velocity:90,age:0,hit},{n:kRoot,time:t,duration:.22,velocity:95,age:0,hit},{n:Math.min(88,kRoot+4),time:t,duration:.22,velocity:90,age:0,hit});roles.keys.note=roles.keys.notes[1];roles.keys.hit=hit;roles.keys.energy=kE;}
+  const kE=Math.min(1,keyB.avg*1.5);
+  if(kE>.12){
+   const hit=Math.min(1,keyB.flux*9+.2);
+   const kNotes=chord?[48+chord.root,60+chord.root,60+chord.root+(chord.quality==='min'?3:4),67+chord.root]:[hzToMidi(keyB.peakHz,48,79)];
+   for(const p of kNotes)roles.keys.notes.push({n:Math.min(92,p),time:t,duration:.22,velocity:94,age:0,hit});
+   roles.keys.note=roles.keys.notes[1]||roles.keys.notes[0];roles.keys.hit=hit;roles.keys.energy=kE;
+  }
 
   beatAcc=(beatAcc+dt*(estBpm/60))%1;
-  return {roles,bpm:estBpm,beatPhase:beatAcc};
+  return {roles,chord,bpm:estBpm,beatPhase:beatAcc};
  }
  return {play,pause,seek,setRate,setVolume,state,analyzeRoles,duration:dur,dispose};
 }
@@ -288,7 +388,7 @@ function createMultiStemPlayer(stemBuffers){
  const nodes={},sources={};
  const mixerState={};
  for(const k of stemKeys)mixerState[k]={gain:1,muted:false,solo:false};
- const recentDrums=[],formant=createFormantListener();
+ const recentDrums=[],formant=createFormantListener(),chromaDet=createChromaDetector();
  let estBpm=118,lastKickAt=-1,beatAcc=0,lastSampleAt=0;
 
  function effectiveGain(k){
@@ -415,15 +515,17 @@ function createMultiStemPlayer(stemBuffers){
    }
   }
 
-  // 4. Isolated GUITAR stem -> exact guitar chord/lead frets
+  // 4. Isolated GUITAR stem + Chroma chord recognition!
+  const chordSrc=nodes.guitar||nodes.keys||nodes.other;
+  const chord=chordSrc?chromaDet.fromSpectrum(chordSrc.u8,binHz,dt,82,2200):null;
   if(nodes.guitar){
    const n=nodes.guitar,gb=readBand(n,110,2800),gE=Math.min(1,gb.avg*2.1);
    if(gE>.08){
-    const root=hzToMidi(gb.peakHz,40,78),hit=Math.min(1,gb.flux*11+.25);
-    const ev1={n:root,time:t,duration:.22,velocity:102,age:0,hit};
-    roles.guitar.notes.push(ev1);
-    if(gE>.25)roles.guitar.notes.push({n:Math.min(80,root+7),time:t,duration:.22,velocity:95,age:0,hit});
-    roles.guitar.note=ev1;roles.guitar.hit=hit;roles.guitar.energy=gE;
+    const hit=Math.min(1,gb.flux*11+.25);
+    const notesToPlay=chord?chord.notes:[hzToMidi(gb.peakHz,40,78)];
+    for(const p of notesToPlay)roles.guitar.notes.push({n:p,time:t,duration:.22,velocity:102,age:0,hit});
+    roles.guitar.note=roles.guitar.notes[0];roles.guitar.hit=hit;roles.guitar.energy=gE;
+    if(chord)roles.guitar.chord=chord;
    }
   }
 
@@ -432,19 +534,16 @@ function createMultiStemPlayer(stemBuffers){
   if(keyNode){
    const kb=readBand(keyNode,110,3600),kE=Math.min(1,kb.avg*2.1);
    if(kE>.08){
-    const root=hzToMidi(kb.peakHz,42,84),hit=Math.min(1,kb.flux*10+.22);
-    roles.keys.notes.push(
-     {n:Math.max(33,root-12),time:t,duration:.22,velocity:90,age:0,hit},
-     {n:root,time:t,duration:.22,velocity:96,age:0,hit},
-     {n:Math.min(92,root+4),time:t,duration:.22,velocity:90,age:0,hit}
-    );
-    roles.keys.note=roles.keys.notes[1];roles.keys.hit=hit;roles.keys.energy=kE;
+    const hit=Math.min(1,kb.flux*10+.22);
+    const kNotes=chord?[48+chord.root,60+chord.root,60+chord.root+(chord.quality==='min'?3:4),67+chord.root]:[hzToMidi(kb.peakHz,42,84)];
+    for(const p of kNotes)roles.keys.notes.push({n:Math.min(92,p),time:t,duration:.22,velocity:94,age:0,hit});
+    roles.keys.note=roles.keys.notes[1]||roles.keys.notes[0];roles.keys.hit=hit;roles.keys.energy=kE;
    }
   }
 
   for(const k of stemKeys){const n=nodes[k];for(let i=0;i<n.u8.length;i++)n.prev[i]=n.u8[i]/255;}
   beatAcc=(beatAcc+dt*(estBpm/60))%1;
-  return {roles,bpm:estBpm,beatPhase:beatAcc};
+  return {roles,chord,bpm:estBpm,beatPhase:beatAcc};
  }
 
  return {play,pause,seek,setRate,setVolume,state,analyzeRoles,mixerCtrl,duration:dur,dispose};
@@ -550,7 +649,7 @@ function snapshot(){
  const s=state();
  if(audioMode){
   const a=audioMode.analyzeRoles(s.time);
-  return {...s,roles:a.roles,roleIds:activeRoles.map(r=>r.id),bpm:a.bpm,beatPhase:a.beatPhase,duration:audioMode.duration};
+  return {...s,roles:a.roles,chord:a.chord||null,roleIds:activeRoles.map(r=>r.id),bpm:a.bpm,beatPhase:a.beatPhase,duration:audioMode.duration};
  }
  const roles={};
  let beatPhase=0,bpm=116;
@@ -580,7 +679,17 @@ function snapshot(){
    }
   }
  }
- return {...s,roles,roleIds:activeRoles.map(r=>r.id),bpm,beatPhase,duration:score?.concert.duration||0};
+ let chord=null;
+ if(s.playing){
+  const harmNotes=[...(roles.guitar?.notes||[]),...(roles.guitar2?.notes||[]),...(roles.keys?.notes||[])].map(x=>x.n);
+  const bassRoot=roles.bass?.note?.n??null;
+  if(harmNotes.length||bassRoot!=null){
+   chord=midiChroma.fromNotes(harmNotes,bassRoot,.05);
+   if(chord&&roles.guitar)roles.guitar.chord=chord;
+   if(chord&&roles.guitar2)roles.guitar2.chord=chord;
+  }
+ }
+ return {...s,roles,chord,roleIds:activeRoles.map(r=>r.id),bpm,beatPhase,duration:score?.concert.duration||0};
 }
 
 function updateUI(){
@@ -590,6 +699,11 @@ function updateUI(){
  $('play').innerHTML=s.preparing?'■ 취소':s.playing?'Ⅱ 일시정지':'▶ 공연 시작';
  $('time').textContent=format(s.time)+' / '+format(s.duration);
  if(!seeking)$('seek').value=s.duration?1000*s.time/s.duration:0;
+ const cb=$('chordBadge');
+ if(cb){
+  if(s.playing&&s.chord){cb.hidden=false;cb.textContent='CHORD · '+s.chord.name+' ('+Math.round(s.chord.fret)+'F)';}
+  else cb.hidden=true;
+ }
  for(const r of activeRoles){
   const m=$('meter-'+r.id);
   if(m)m.style.width=Math.min(100,(s.roles[r.id]?.energy||0)*100)+'%';
