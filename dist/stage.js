@@ -3,16 +3,37 @@ import {makeSoftwareRenderer} from './software-renderer.js';
 
 let canvas=document.getElementById('lowCanvas');
 const hc=document.getElementById('highCanvas'),vp=document.getElementById('viewport'),badge=document.getElementById('cameraBadge'),quality=document.getElementById('quality'),loadMsg=document.getElementById('loadMsg');
-const roleIds=['keys','drums','vocal','guitar','bass'];
+
+const BASE_ROLES=['keys','drums','vocal','guitar','bass'];
+let roleIds=[...BASE_ROLES];
+
 const locations={
- keys:[210,0,18],
- drums:[82,0,-108],
- vocal:[0,0,64],
- guitar:[-206,0,26],
- bass:[-106,0,-34]
+ keys:[205,0,22],
+ drums:[88,0,-105],
+ vocal:[0,0,66],
+ guitar:[-205,0,28],
+ bass:[-104,0,-32],
+ // Dynamic extra band member positions when MIDI has additional parts
+ guitar2:[-158,0,-98],
+ brass:[-262,0,-58],
+ strings:[152,0,-44],
+ synth:[262,0,-58]
 };
-const colors={keys:0xbc81f8,drums:0xe5ae54,vocal:0xff7eb6,guitar:0xff5e4a,bass:0x448be8};
-// 5-piece Korean live-house band styling (3M / 2F, monochrome street-stage palette, Korean skin/eye/hair tones)
+
+// Natural stage facing angles (yaw in radians, 0 = facing +Z audience) & rock-band wide stances
+const stances={
+ keys:{yaw:-.46,hips:[0,-2,0],feet:{l:[12,0,-3],r:[-12,0,5]}},
+ drums:{yaw:-.08,hips:[0,-15,-4],feet:{l:[16,0,15],r:[-14,0,16]}},
+ vocal:{yaw:.08,hips:[0,-1.5,0],feet:{l:[11,0,-5],r:[-11,0,8]}},
+ guitar:{yaw:.24,hips:[0,-4,0],feet:{l:[17,0,-5],r:[-17,0,9]}},
+ bass:{yaw:-.18,hips:[0,-3.5,0],feet:{l:[15,0,7],r:[-15,0,-5]}},
+ guitar2:{yaw:.16,hips:[0,-3.5,0],feet:{l:[16,0,-4],r:[-16,0,8]}},
+ brass:{yaw:.28,hips:[0,-2,0],feet:{l:[13,0,-4],r:[-13,0,6]}},
+ strings:{yaw:-.22,hips:[0,-1.5,0],feet:{l:[11,0,-4],r:[-11,0,6]}},
+ synth:{yaw:-.52,hips:[0,-2,0],feet:{l:[12,0,-3],r:[-12,0,5]}}
+};
+
+// Korean live-house band styling (natural Korean skin/eye/hair tones, street-stage outfits)
 const configs={
  keys:{
   sex:'f',height:165,mood:'happy',
@@ -53,178 +74,718 @@ const configs={
   skin:0xdfb89b,tone:.98,redness:.8,freckles:.06,lips:.44,relief:1.15,
   hair:0x241b17,hairStyle:'crop',hairLen:1.15,hairVol:1.0,side:-1,seed:523,
   eye:'#26180f',eyeInner:'#3a2415'
+ },
+ guitar2:{
+  sex:'m',height:178,mood:'neutral',
+  shirt:0x2e2a26,shirt2:0xcfc7bc,pants:0x1f2430,shoe:0xe4e0d8,accent:0x7a6552,
+  top:'tee',bottom:'jeans',pattern:'wide',wash:.32,
+  skin:0xe3bfa4,tone:.90,redness:.82,freckles:.04,lips:.45,relief:1.08,
+  hair:0x191514,hairStyle:'swept',hairLen:1.0,hairVol:1.0,side:-1,seed:856,
+  eye:'#271810',eyeInner:'#3b2517'
+ },
+ brass:{
+  sex:'m',height:180,mood:'happy',
+  shirt:0x222633,shirt2:0xd4c8b0,pants:0x1c1e24,shoe:0x1e2026,accent:0xb59148,
+  top:'long',bottom:'chinos',pattern:'plain',wash:.16,
+  skin:0xdeb79a,tone:1.02,redness:.85,freckles:.05,lips:.46,relief:1.12,
+  hair:0x181618,hairStyle:'crop',hairLen:1.05,hairVol:1.0,side:1,seed:967,
+  eye:'#281910',eyeInner:'#3c2516'
+ },
+ strings:{
+  sex:'f',height:166,mood:'happy',
+  shirt:0xdfd8cf,shirt2:0x2b2930,pants:0x232129,shoe:0x252329,accent:0x9e8c7a,
+  top:'long',bottom:'chinos',pattern:'plain',wash:.15,
+  skin:0xebd0ba,tone:.74,redness:.8,freckles:.03,lips:.70,relief:.9,
+  hair:0x1b1514,hairStyle:'pony',hairLen:1.0,hairVol:1.0,side:1,seed:1078,
+  eye:'#24160e',eyeInner:'#382214'
+ },
+ synth:{
+  sex:'f',height:164,mood:'happy',
+  shirt:0x2c243a,shirt2:0xe4dff0,pants:0x1f222c,shoe:0xebe8e1,accent:0x9874c9,
+  top:'tee',bottom:'jeans',pattern:'plain',wash:.28,
+  skin:0xe8c7ae,tone:.78,redness:.82,freckles:.04,lips:.68,relief:.92,
+  hair:0x1f191d,hairStyle:'bob',hairLen:1.0,hairVol:1.05,side:-1,seed:1189,
+  eye:'#25170f',eyeInner:'#392315'
  }
 };
+
 const picks={
- keys:[210,110,52],
- drums:[82,112,-74],
+ keys:[205,104,54],
+ drums:[88,100,-76],
  vocal:[0,134,68],
- guitar:[-206,106,56],
- bass:[-106,106,-4]
+ guitar:[-205,106,54],
+ bass:[-104,106,-6],
+ guitar2:[-158,106,-70],
+ brass:[-262,132,-38],
+ strings:[152,130,-26],
+ synth:[262,104,-22]
 };
+
 const R=document.getElementById('camera');
 let current='high',hi=null,highLoading=false,low=null,softwareFallback=false;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
 
+// -------------------- Free Orbit / Pan / Zoom Camera Controller --------------------
+const camCtrl={
+ target:[0,108,-16],
+ yaw:0,
+ pitch:.13,
+ dist:660,
+ mode:null,
+ pointers:new Map(),
+ pinchDist:0,
+ lastCenter:null
+};
+
+function syncOrbitFromPose(pos,look){
+ const dx=pos[0]-look[0],dy=pos[1]-look[1],dz=pos[2]-look[2];
+ const dist=Math.max(24,Math.hypot(dx,dy,dz));
+ camCtrl.target=[look[0],look[1],look[2]];
+ camCtrl.dist=dist;
+ camCtrl.yaw=Math.atan2(dx,dz);
+ camCtrl.pitch=clamp(Math.asin(clamp(dy/dist,-1,1)),-.25,1.38);
+}
+
+function orbitCameraGoal(){
+ const cp=Math.cos(camCtrl.pitch),sp=Math.sin(camCtrl.pitch);
+ const sy=Math.sin(camCtrl.yaw),cy=Math.cos(camCtrl.yaw);
+ const [tx,ty,tz]=camCtrl.target;
+ return {
+  p:[tx+camCtrl.dist*cp*sy,ty+camCtrl.dist*sp,tz+camCtrl.dist*cp*cy],
+  look:[tx,ty,tz],
+  label:'FREE CAM · 드래그 회전 · 휠 확대 · 우클릭 이동'
+ };
+}
+
+function enterFreeCam(){if(R.value!=='free')R.value='free';}
+
+vp.addEventListener('contextmenu',e=>e.preventDefault());
+vp.addEventListener('pointerdown',e=>{
+ if(e.target.closest('button,select,input,a'))return;
+ vp.setPointerCapture?.(e.pointerId);
+ camCtrl.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,btn:e.button});
+ enterFreeCam();
+ if(camCtrl.pointers.size===1){
+  camCtrl.mode=(e.button===2||e.button===1||e.shiftKey)?'pan':'orbit';
+ }else if(camCtrl.pointers.size===2){
+  const pts=[...camCtrl.pointers.values()];
+  camCtrl.pinchDist=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y);
+  camCtrl.lastCenter=[(pts[0].x+pts[1].x)/2,(pts[0].y+pts[1].y)/2];
+  camCtrl.mode='pinch';
+ }
+});
+vp.addEventListener('pointermove',e=>{
+ if(!camCtrl.pointers.has(e.pointerId))return;
+ const prev=camCtrl.pointers.get(e.pointerId);
+ const dx=e.clientX-prev.x,dy=e.clientY-prev.y;
+ prev.x=e.clientX;prev.y=e.clientY;
+ if(camCtrl.pointers.size===2){
+  const pts=[...camCtrl.pointers.values()];
+  const nd=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y);
+  const cx=(pts[0].x+pts[1].x)/2,cy=(pts[0].y+pts[1].y)/2;
+  if(camCtrl.pinchDist>1&&nd>1)camCtrl.dist=clamp(camCtrl.dist*(camCtrl.pinchDist/nd),24,1650);
+  if(camCtrl.lastCenter)panBy(cx-camCtrl.lastCenter[0],cy-camCtrl.lastCenter[1]);
+  camCtrl.pinchDist=nd;camCtrl.lastCenter=[cx,cy];
+  return;
+ }
+ if(camCtrl.mode==='orbit'){
+  camCtrl.yaw-=dx*.0065;
+  camCtrl.pitch=clamp(camCtrl.pitch+dy*.0055,-.25,1.38);
+ }else if(camCtrl.mode==='pan'){
+  panBy(dx,dy);
+ }
+});
+function endPointer(e){
+ camCtrl.pointers.delete(e.pointerId);
+ if(camCtrl.pointers.size<2){camCtrl.pinchDist=0;camCtrl.lastCenter=null;}
+ if(camCtrl.pointers.size===0)camCtrl.mode=null;
+}
+vp.addEventListener('pointerup',endPointer);
+vp.addEventListener('pointercancel',endPointer);
+vp.addEventListener('wheel',e=>{
+ e.preventDefault();
+ enterFreeCam();
+ camCtrl.dist=clamp(camCtrl.dist*Math.exp(e.deltaY*.0011),24,1650);
+},{passive:false});
+vp.addEventListener('dblclick',()=>{R.value='wide';});
+
+function panBy(dx,dy){
+ const scale=camCtrl.dist*.00135;
+ const sy=Math.sin(camCtrl.yaw),cy=Math.cos(camCtrl.yaw);
+ const sp=Math.sin(camCtrl.pitch),cp=Math.cos(camCtrl.pitch);
+ camCtrl.target[0]+=(-dx*cy-dy*sy*sp)*scale;
+ camCtrl.target[1]+=clamp(dy*cp*scale,-200,200);
+ camCtrl.target[2]+=(dx*sy-dy*cy*sp)*scale;
+ camCtrl.target[1]=clamp(camCtrl.target[1],20,260);
+}
+
+// -------------------- Real Instrument Playing Solvers --------------------
+const GUITAR_TUNING=[40,45,50,55,59,64];
+const BASS_TUNING=[28,33,38,43];
+
+const perf={
+ guitar:{fret:5,str:2,strumDir:1,lastTime:-1},
+ guitar2:{fret:3,str:2,strumDir:1,lastTime:-1},
+ bass:{fret:3,str:1,lastTime:-1},
+ keys:{lx:0,lz:0,rx:0,rz:0,init:false},
+ synth:{lx:0,lz:0,rx:0,rz:0,init:false},
+ brass:{pitch:64},
+ strings:{bowPhase:0,pitch:67},
+ // Right-handed drum kit coordinates in kit-local space (+X = drummer's LEFT, -X = drummer's RIGHT):
+ // Snare at +18 (left hand), Hi-Hat at +34 (right hand crossover or left), Ride at -40 (right hand)
+ drums:{
+  lTarget:[18,84,15],rTarget:[32,100,17],
+  lHit:0,rHit:0,kickHit:0,hhOpen:0,
+  cymTilt:{crashL:0,crashR:0,ride:0},
+  cymVel:{crashL:0,crashR:0,ride:0}
+ }
+};
+
+function solveFretboardVoicing(notes,tuning,prevFret){
+ if(!notes||!notes.length)return {fret:prevFret,str:(tuning.length-1)/2,isChord:false,span:0};
+ const unique=[...new Set(notes.map(x=>x.n))].sort((a,b)=>a-b);
+ const maxFret=tuning.length===6?20:18;
+ let best=null;
+ for(let anchor=0;anchor<=maxFret-3;anchor++){
+  const usedStr=new Set(),assigned=[];
+  for(const pitch of unique){
+   let bestCand=null;
+   for(let s=0;s<tuning.length;s++){
+    if(usedStr.has(s))continue;
+    const f=pitch-tuning[s];
+    if(f<0||f>maxFret)continue;
+    const inBox=f===0?0:Math.max(0,anchor-f,f-(anchor+3));
+    const cost=inBox*6+Math.abs(f-anchor)*.6+Math.abs(f-prevFret)*.15;
+    if(!bestCand||cost<bestCand.cost)bestCand={s,f,cost};
+   }
+   if(bestCand){usedStr.add(bestCand.s);assigned.push(bestCand);}
+  }
+  if(!assigned.length)continue;
+  const fretted=assigned.filter(a=>a.f>0);
+  const avgFret=fretted.length?fretted.reduce((a,b)=>a+b.f,0)/fretted.length:0;
+  const avgStr=assigned.reduce((a,b)=>a+b.s,0)/assigned.length;
+  const span=fretted.length?Math.max(...fretted.map(a=>a.f))-Math.min(...fretted.map(a=>a.f)):0;
+  const score=assigned.length*20-Math.max(0,span-4)*8-Math.abs(avgFret-prevFret)*.55-assigned.reduce((a,b)=>a+b.cost,0)*.4;
+  if(!best||score>best.score)best={score,fret:avgFret,str:avgStr,isChord:assigned.length>=2,span};
+ }
+ return best||{fret:clamp(unique[0]-tuning[0],0,maxFret),str:0,isChord:unique.length>=2,span:0};
+}
+
+// -------------------- Stage & Realistic Instruments Builder --------------------
 function stageSet(T,scene){
  const grp=new T.Group();scene.add(grp);
  const mat=(color,roughness=.65,metalness=.05,emissive=0)=>new T.MeshStandardMaterial({color,roughness,metalness,emissive,emissiveIntensity:emissive?1.0:0});
  const mesh=(g,m,x=0,y=0,z=0,parent=grp)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);parent.add(o);o.castShadow=true;o.receiveShadow=true;return o};
  const box=(w,h,d,m,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);
- const tube=(r,h,m,x,y,z,p)=>mesh(new T.CylinderGeometry(r,r,h,12),m,x,y,z,p);
- const bar=(a,b,r,m,p=grp)=>{const av=new T.Vector3(...a),bv=new T.Vector3(...b);const q=mesh(new T.CylinderGeometry(r,r,av.distanceTo(bv),8),m,0,0,0,p);q.position.copy(av).lerp(bv,.5);q.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),bv.sub(av).normalize());return q};
- const metal=mat(0x9497b2,.35,.7),dark=mat(0x15161d,.8),black=mat(0x090b10,.45),gray=mat(0x272833),white=mat(0xe2e2d8,.28),steel=mat(0xc9ccd5,.32,.7);
+ const tube=(r,h,m,x,y,z,p,segs=16)=>mesh(new T.CylinderGeometry(r,r,h,segs),m,x,y,z,p);
+ const bar=(a,b,r,m,p=grp)=>{const av=new T.Vector3(...a),bv=new T.Vector3(...b);const q=mesh(new T.CylinderGeometry(r,r,av.distanceTo(bv),10),m,0,0,0,p);q.position.copy(av).lerp(bv,.5);q.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),bv.sub(av).normalize());return q};
 
- // Stage deck & front apron
- box(720,16,340,mat(0x1d1e29,.72,.08),0,-8,-4);
- box(720,8,12,mat(0x15161d,.6,.1),0,-4,164);
+ const chrome=mat(0xd7dae2,.18,.88),metal=mat(0x8c909c,.32,.75),dark=mat(0x16171d,.75,.12),black=mat(0x0c0d12,.45,.15),gray=mat(0x2b2d36,.6,.1),white=mat(0xefeee8,.26,.04),ivory=mat(0xf5f3eb,.22,.02),ebony=mat(0x111216,.28,.08),walnut=mat(0x4b2c1a,.48,.06),brass=mat(0xcfa34c,.22,.82);
 
- // Modular truss & live-house lighting rig
- const rigCol=mat(0x353646,.5,.7);
- for(const x of [-330,330]){box(12,272,12,rigCol,x,136,-150);box(24,6,25,metal,x,3,-150);}
- box(672,10,12,rigCol,0,264,-150);
- for(let n=0;n<13;n++){
-  const x=-312+n*52;
-  bar([x,252,-145],[x+22,272,-155],1.5,metal);
-  const c=n%3===0?0xff5b77:n%3===1?0x6f7aff:0x36d6cf;
-  const m=mat(c,.38,0,c);
-  box(24,9,10,m,x,253,-137);
+ // Clean warm wooden studio stage floor (inspired by Korean live rehearsal room)
+ box(760,16,360,mat(0x3a2e25,.76,.05),0,-8,-4);
+ box(760,8,12,mat(0x1f1915,.68,.08),0,-4,172);
+ // Drum rug under drum kit
+ box(165,.8,125,mat(0x282930,.92,.02),locations.drums[0],.4,locations.drums[2]+16);
+
+ // Warm acoustic wood-slat back wall
+ box(700,220,7,mat(0x221d19,.88),0,110,-174);
+ for(let i=0;i<24;i++){
+  const x=-325+i*28.2;
+  box(3.2,186,2.6,mat(i%3===0?0x5c4432:0x3f3024,.82),x,112,-167);
  }
 
- // Acoustic live-house back wall with warm wood/dark slats and neon rails
- box(660,218,7,mat(0x111320,.85),0,111,-172);
- for(let i=0;i<21;i++){
-  const x=-300+i*30;
-  box(2.2,182,2,mat(i%5===0?0x58305e:0x1f2235,.88),x,113,-164);
+ // Marshall-style guitar & bass combo amps behind players (Korean band studio look!)
+ for(const [ax,az,ry] of [[-215,-48,.22],[-108,-92,-.15]]){
+  const amp=new T.Group();amp.position.set(ax,0,az);amp.rotation.y=ry;grp.add(amp);
+  box(58,48,28,black,0,28,0,amp);
+  box(52,32,1.5,mat(0x262421,.9,.05),0,24,14.2,amp);
+  box(52,7,1.6,brass,0,46,14.2,amp);
+  for(let k=0;k<6;k++)tube(.9,1.4,black,-18+k*7,46,15.4,amp,8);
  }
- for(const x of [-305,305]){
-  box(3,206,4,mat(0xa03ab8,.45,0,0x782898),x,111,-157);
-  box(76,118,40,black,x,58,52);
+
+ // Left/Right PA speaker stacks
+ for(const x of [-315,315]){
+  box(74,116,40,black,x,58,52);
   for(const y of [28,82]){
-   const s=mesh(new T.CylinderGeometry(24,24,2,32),gray,x,y,73);s.rotation.x=Math.PI/2;
-   const a=mesh(new T.CylinderGeometry(13,13,3,24),black,x,y,75);a.rotation.x=Math.PI/2;
+   const s=mesh(new T.CylinderGeometry(23,23,2,32),gray,x,y,73);s.rotation.x=Math.PI/2;
+   const a=mesh(new T.CylinderGeometry(12,12,3,24),black,x,y,75);a.rotation.x=Math.PI/2;
   }
  }
 
- // Stage monitors across apron (5 positions)
+ // 5 floor monitors
  for(const x of [-205,-105,0,105,208]){
-  const a=box(46,14,26,black,x,8,136);a.rotation.x=-.17;
+  const a=box(44,13,25,black,x,7.5,138);a.rotation.x=-.17;
  }
 
  const instrument={};
 
- // Vocal boom microphone stand & dynamic mic at front center
- const [vx,vy,vz]=locations.vocal;
- const mg=new T.Group();mg.position.set(vx,0,vz+30);grp.add(mg);
- tube(14,2.6,black,0,1.3,0,mg);
- tube(1.15,132,dark,0,66,0,mg);
- tube(1.8,5,metal,0,132,0,mg);
- bar([0,132,4],[0,145,-14],.85,metal,mg);
- const micBody=bar([0,144,-11],[0,146.5,-16],1.45,dark,mg);
- const micHead=mesh(new T.SphereGeometry(2.35,14,12),steel,0,147,-17,mg);
- instrument.vocal={g:mg,micBody,micHead};
-
- // Electric guitar & electric bass
- for(const id of ['guitar','bass']){
-  const [x,y,z]=locations[id], g=new T.Group();g.position.set(x-9,100,z+25);g.rotation.z=.23;grp.add(g);
+ function buildGuitar(id,bodyColor,isBass=false){
+  const [x,y,z]=locations[id],yaw=stances[id]?.yaw||0;
+  const g=new T.Group();
+  // Position guitar naturally at an energetic upward diagonal rock angle (~24-28 deg, like real Korean rock bands!)
+  const fwdX=Math.sin(yaw),fwdZ=Math.cos(yaw),rtX=Math.cos(yaw),rtZ=-Math.sin(yaw);
+  g.position.set(x+fwdX*23-rtX*7,96,z+fwdZ*23-rtZ*7);
+  g.rotation.set(0,yaw,isBass?.46:.40);
+  grp.add(g);
   const shape=new T.Shape();
   shape.moveTo(-10,-19);shape.bezierCurveTo(-33,-23,-41,2,-24,15);shape.bezierCurveTo(-18,19,-10,11,-4,10);
   shape.bezierCurveTo(2,17,9,19,15,10);shape.lineTo(14,6);shape.bezierCurveTo(5,6,6,-8,20,-9);shape.bezierCurveTo(26,-27,-3,-27,-10,-19);
-  const wood=mat(id==='guitar'?0xd0324b:0x2b5d9e,.28,.24), neckMat=mat(0x58443d,.5);
-  mesh(new T.ExtrudeGeometry(shape,{depth:4,bevelEnabled:true,bevelThickness:1.6,bevelSize:1.8,bevelSegments:2,steps:1}),wood,0,0,-2,g);
-  const length=id==='guitar'?60:70;
-  box(length,5,3,neckMat,14+length/2,0,1,g);box(length,4.0,1.1,dark,14+length/2,0,3.0,g);
-  box(14,7,4,wood,19+length,0,1,g);box(5,13,2,steel,-2,0,3,g);box(6,12,2,black,-10,0,3,g);
-  for(let i=0;i<15;i++){const fx=17+length*(1-Math.pow(2,-i/12))*1.35;if(fx<14+length)box(.55,5,.6,metal,fx,0,3.6,g)}
-  for(let i=0;i<(id==='guitar'?6:4);i++){const sy=(i-(id==='guitar'?2.5:1.5))*.64;bar([-19,sy,4.1],[15+length,sy,4.1],.14,steel,g)}
-  for(let i=0;i<3;i++){const knob=mesh(new T.CylinderGeometry(1.4,1.4,1.2,10),black,-12+i*4,-13,4,g);knob.rotation.x=Math.PI/2}
-  bar([x-20,136,z+8],[x+5,96,z+24],2.2,dark);
-  instrument[id]={g,length};
- }
-
- // Stage keyboard / synthesizer
- const [kx,ky,kz]=locations.keys,kg=new T.Group();kg.position.set(kx,106,kz+37);kg.rotation.y=-.12;grp.add(kg);
- box(108,8,32,black,0,0,0,kg);
- for(let i=0;i<28;i++){
-  box(3.55,2,24,white,-50+i*3.7,5,1,kg);
-  if([0,1,3,4,5].includes(i%7)&&i<27)box(2,2.8,14,black,-48.3+i*3.7,7,7,kg);
- }
- box(104,7,5,gray,0,4,-15,kg);
- for(const x of [-37,37]){bar([x,-4,0],[x*-.9,-103,10],2,metal,kg);}
- instrument.keys={g:kg};
-
- // Four-piece drum kit + 3 cymbals
- const [dx,dy,dz]=locations.drums,dg=new T.Group();dg.position.set(dx,0,dz+37);grp.add(dg);
- function drum(r,h,x,y,z,color=0xa33b45,sideways=false){
-  const m=mat(color,.38,.38);const shell=tube(r,h,m,x,y,z,dg);if(sideways)shell.rotation.x=Math.PI/2;
-  for(const k of [-1,1]){
-   const c=tube(r+.9,1.8,steel,x,y+(sideways?0:k*h/2),z+(sideways?k*h/2:0),dg);if(sideways)c.rotation.x=Math.PI/2;
-   const hd=tube(r-.5,1.0,k===1?white:gray,x,y+(sideways?0:k*(h/2+1)),z+(sideways?k*(h/2+1):0),dg);if(sideways)hd.rotation.x=Math.PI/2;
+  const bodyMat=mat(bodyColor,.24,.22),neckMat=mat(0xc9a374,.45,.05),fretboardMat=mat(0x2c201b,.55,.05);
+  mesh(new T.ExtrudeGeometry(shape,{depth:4,bevelEnabled:true,bevelThickness:1.6,bevelSize:1.8,bevelSegments:2,steps:1}),bodyMat,0,0,-2,g);
+  box(22,18,.6,ivory,-4,-2,2.2,g);
+  const scale=isBass?72:64.8;
+  const bridgeX=-14,nutX=bridgeX+scale;
+  const neckStart=13,neckLen=nutX-neckStart,nStrings=isBass?4:6,neckW=isBass?4.4:5.2;
+  box(neckLen,neckW,2.6,neckMat,neckStart+neckLen/2,0,.8,g);
+  box(neckLen+10,neckW-.4,1.1,fretboardMat,neckStart+neckLen/2-5,0,2.7,g);
+  box(.9,neckW,1.6,ivory,nutX,0,3.2,g);
+  box(15,7.2,3.2,neckMat,nutX+7.5,1,1,g);
+  for(let i=0;i<nStrings;i++)tube(.7,2.4,chrome,nutX+3+i*2.1,5.2,1.2,g,8);
+  box(5,12,2.2,chrome,bridgeX,0,3.0,g);
+  box(4,12,1.8,black,-3,0,3.0,g);
+  box(4,12,1.8,black,7,0,3.0,g);
+  const numFrets=isBass?20:22;
+  for(let n=1;n<=numFrets;n++){
+   const fx=bridgeX+scale/Math.pow(2,n/12);
+   box(.42,neckW-.3,.5,chrome,fx,0,3.4,g);
+   if([3,5,7,9,12,15,17].includes(n)){
+    const prevFx=bridgeX+scale/Math.pow(2,(n-1)/12),mx=(fx+prevFx)/2;
+    if(n===12){box(.9,.9,.2,ivory,mx,1.1,3.3,g);box(.9,.9,.2,ivory,mx,-1.1,3.3,g);}
+    else box(.9,.9,.2,ivory,mx,0,3.3,g);
+   }
   }
-  return shell;
+  for(let i=0;i<nStrings;i++){
+   const sy=((nStrings-1)/2-i)*(neckW*.72/(nStrings-1));
+   bar([bridgeX,sy,4.0],[nutX,sy,4.0],isBass?.18:.11,chrome,g);
+  }
+  for(let i=0;i<3;i++){const knob=mesh(new T.CylinderGeometry(1.3,1.3,1.2,10),chrome,-12+i*4,-13,3.8,g);knob.rotation.x=Math.PI/2;}
+  const strap=bar([x-rtX*18+fwdX*7,134,z-rtZ*18+fwdZ*7],[x+rtX*6+fwdX*22,95,z+rtZ*6+fwdZ*22],2.2,dark);
+  g.updateMatrixWorld(true);
+  return {g,strap,scale,bridgeX,nutX,neckW,nStrings};
  }
- drum(30,34,0,32,33,0x7c263d,true);drum(18,14,-25,91,9,0xbf5853);drum(16,18,2,110,23);drum(15,17,32,107,25);drum(20,24,49,65,6);
- for(const [x,y,z,r] of [[-61,128,18,24],[56,136,23,28],[-40,108,-13,17]]){
-  tube(1.1,y,metal,x,y/2,z,dg);
-  const c=mesh(new T.CylinderGeometry(r,r,1.2,32),mat(0xc39542,.26,.72),x,y,z,dg);c.rotation.z=x<0?.12:-.12;
-  for(let k=0;k<3;k++)bar([x,6,z],[x+Math.cos(k*2.094)*16,1,z+Math.sin(k*2.094)*16],.8,metal,dg);
- }
- const sticks=[0,1].map(()=>mesh(new T.CylinderGeometry(.55,.65,31,8),mat(0xe2b986,.72),0,0,0,grp));
- instrument.drums={g:dg,sticks};
 
- // Volumetric concert light beams
- const beams=[];
- for(let i=0;i<5;i++){
-  const x=-250+i*125;
-  const top=new T.Vector3(x,249,-132),bottom=new T.Vector3(x*.72,15,105);
-  const g=new T.ConeGeometry(64,top.distanceTo(bottom),22,1,true);
-  const c=[0xe94a79,0x5a67ff,0x40c4e8,0xb34af1,0xffa748][i];
-  const m=new T.MeshBasicMaterial({color:c,transparent:true,opacity:.042,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
-  const beam=mesh(g,m);
-  beam.position.copy(top).lerp(bottom,.5);
-  beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),top.clone().sub(bottom).normalize());
-  beams.push(beam);
+ function buildKeyboard(id,minKey,maxKey,is88){
+  const [kx,ky,kz]=locations[id],yaw=stances[id]?.yaw||-.46;
+  const fwdX=Math.sin(yaw),fwdZ=Math.cos(yaw);
+  const kg=new T.Group();
+  // Rotate piano by (yaw + Math.PI) so the KEYBED faces the pianist (-Z in pianist frame = local +Z of piano),
+  // meaning low keys (local -X) are on the pianist's LEFT hand (+X in pianist frame) and high keys (local +X) on her RIGHT hand!
+  kg.position.set(kx+fwdX*36,89,kz+fwdZ*36);
+  kg.rotation.y=yaw+Math.PI;
+  grp.add(kg);
+
+  const isBlackNote=m=>[1,3,6,8,10].includes(m%12);
+  let whiteCount=0;for(let m=minKey;m<=maxKey;m++)if(!isBlackNote(m))whiteCount++;
+  const whiteW=is88?2.35:2.25,totalW=whiteCount*whiteW,chassisW=totalW+10;
+
+  // Iconic red Nord-style stage piano body & walnut wooden cheek blocks
+  box(chassisW,9.5,35,is88?mat(0x9b2025,.35,.22):dark,0,-2.5,-4,kg);
+  box(4.2,11.5,36,walnut,-chassisW/2-1.8,-1.5,-4,kg);
+  box(4.2,11.5,36,walnut,chassisW/2+1.8,-1.5,-4,kg);
+  box(chassisW-2,3.5,14,black,0,4.0,-14.5,kg);
+  box(14,1.2,5.5,mat(0x163847,.3,.1,0x102833),-4,5.4,-14.5,kg);
+  for(let i=0;i<(is88?8:5);i++)tube(1.1,1.8,chrome,-totalW*.38+i*5.2,6.2,-14.5,kg,10);
+  if(is88){
+   const rest=box(46,20,1.2,dark,0,15,-21,kg);rest.rotation.x=-.22;
+   box(24,3.5,14,dark,0,-87.2,8,kg);
+   for(const px of [-6,0,6])box(2.6,1.2,8,brass,px,-86.2,14,kg);
+  }
+  const standW=totalW*.38;
+  for(const sx of [-standW,standW]){
+   box(3.5,3.5,30,black,sx,-8.5,-4,kg);
+   bar([sx,-8.5,-15],[sx,-88,12],2.2,black,kg);
+   box(3.5,3.5,38,black,sx,-87.5,-2,kg);
+  }
+  bar([-standW,-52,0],[standW,-52,0],1.8,black,kg);
+
+  const keyMap={};let wIdx=0;
+  for(let m=minKey;m<=maxKey;m++){
+   if(!isBlackNote(m)){
+    const x=-totalW/2+(wIdx+.5)*whiteW;
+    const pivot=new T.Group();pivot.position.set(x,3.2,-7.5);kg.add(pivot);
+    box(whiteW-.18,2.2,14.8,ivory,0,0,7.4,pivot);
+    keyMap[m]={pivot,x,z:5.0,isBlack:false,press:0};
+    wIdx++;
+   }else{
+    const x=-totalW/2+wIdx*whiteW;
+    const pivot=new T.Group();pivot.position.set(x,4.4,-7.5);kg.add(pivot);
+    box(1.37,2.4,9.2,ebony,0,0,4.6,pivot);
+    keyMap[m]={pivot,x,z:1.2,isBlack:true,press:0};
+   }
+  }
+  kg.updateMatrixWorld(true);
+  return {g:kg,keyMap,minKey,maxKey};
  }
- return {grp,mesh,box,bar,mat,instrument,beams,sticks};
+
+ // 1. Vocal boom mic stand
+ {
+  const [vx,vy,vz]=locations.vocal;
+  const mg=new T.Group();mg.position.set(vx+2,0,vz+28);grp.add(mg);
+  tube(14,2.6,black,0,1.3,0,mg,24);
+  tube(1.1,132,dark,0,66,0,mg,12);
+  tube(1.9,5,chrome,0,132,0,mg,12);
+  bar([0,132,4],[0,145,-14],.85,chrome,mg);
+  bar([0,144,-11],[0,146.5,-16],1.45,dark,mg);
+  mesh(new T.SphereGeometry(2.35,16,12),chrome,0,147,-17,mg);
+  instrument.vocal={g:mg};
+ }
+
+ // 2. Lead Guitar & Bass
+ instrument.guitar=buildGuitar('guitar',0xb8293d,false);
+ instrument.bass=buildGuitar('bass',0x234c82,true);
+
+ // 3. 88-Key Stage Piano (real orientation: low keys on pianist's LEFT, high keys on pianist's RIGHT!)
+ instrument.keys=buildKeyboard('keys',21,108,true);
+
+ // 4. Real Right-Handed 5-Piece Acoustic Drum Kit
+ // Remember: drummer faces +Z -> drummer's LEFT is +X (Hi-Hat, Snare, High Tom, Left Crash),
+ // drummer's RIGHT is -X (Mid Tom, Floor Tom, Ride, Right Crash)!
+ {
+  const [dx,dy,dz]=locations.drums;
+  const dg=new T.Group();dg.position.set(dx,0,dz+24);dg.rotation.y=stances.drums.yaw;grp.add(dg);
+
+  // Drum throne directly under drummer
+  tube(17,7,black,0,52,-25,dg,24);
+  tube(1.8,42,chrome,0,28,-25,dg,12);
+  for(let k=0;k<3;k++)bar([0,13,-25],[Math.cos(k*2.094)*22,1,-25+Math.sin(k*2.094)*22],1.2,chrome,dg);
+
+  const shellMaple=mat(0x7e252e,.26,.18),shellSnare=mat(0xd2d5dc,.2,.85),headMat=mat(0xf2efe6,.42,.04),resoBlack=mat(0x14151a,.38,.12);
+  function makeDrum(r,h,x,y,z,shellMat,sideways=false,tiltX=0){
+   const sub=new T.Group();sub.position.set(x,y,z);sub.rotation.x=tiltX;dg.add(sub);
+   const sh=tube(r,h,shellMat,0,0,0,sub,28);
+   if(sideways)sh.rotation.x=Math.PI/2;
+   for(const k of [-1,1]){
+    const rim=tube(r+.9,1.8,chrome,0,sideways?0:k*h/2,sideways?k*h/2:0,sub,28);
+    if(sideways)rim.rotation.x=Math.PI/2;
+    const hd=tube(r-.4,.9,sideways&&k===1?resoBlack:headMat,0,sideways?0:k*(h/2+.7),sideways?k*(h/2+.7):0,sub,28);
+    if(sideways)hd.rotation.x=Math.PI/2;
+   }
+   const lugs=r>22?10:8;
+   for(let i=0;i<lugs;i++){
+    const a=i/lugs*Math.PI*2,lx=Math.cos(a)*(r+.6),lz=Math.sin(a)*(r+.6);
+    if(sideways)bar([lx,lz,-h/2],[lx,lz,h/2],.35,chrome,sub);
+    else bar([lx,-h/2,lz],[lx,h/2,lz],.35,chrome,sub);
+   }
+   return sub;
+  }
+
+  // 22" Bass Drum + spurs + animated beater
+  makeDrum(28,40,0,29,34,shellMaple,true);
+  for(const s of [-1,1])bar([s*26,20,42],[s*36,1,52],1.0,chrome,dg);
+  box(10,2,24,metal,0,1,4,dg);
+  const beaterPivot=new T.Group();beaterPivot.position.set(0,12,11);dg.add(beaterPivot);
+  bar([0,0,0],[0,17,0],.55,chrome,beaterPivot);
+  mesh(new T.CylinderGeometry(2.2,2.2,3.4,12),white,0,18,0,beaterPivot);
+
+  // 14" Snare on drummer's LEFT (+X)
+  makeDrum(17.5,14,18,74,14,shellSnare,false,.10);
+  tube(1.3,60,chrome,18,37,14,dg,10);
+  for(let k=0;k<3;k++)bar([18,12,14],[18+Math.cos(k*2.094)*18,1,14+Math.sin(k*2.094)*18],.9,chrome,dg);
+
+  // 10" High Tom (+X left) & 12" Mid Tom (-X right)
+  makeDrum(13,19,13,96,31,shellMaple,false,-.36);
+  makeDrum(15,21,-15,95,31,shellMaple,false,-.34);
+  bar([0,57,34],[0,90,34],1.4,chrome,dg);
+  bar([0,88,34],[13,90,31],1.0,chrome,dg);
+  bar([0,88,34],[-15,90,31],1.0,chrome,dg);
+
+  // 16" Floor Tom on drummer's RIGHT (-X)
+  makeDrum(20,38,-36,56,10,shellMaple,false,.05);
+  for(let k=0;k<3;k++){
+   const a=k*2.094+.5;
+   bar([-36+Math.cos(a)*20.5,52,10+Math.sin(a)*20.5],[-36+Math.cos(a)*23,1,10+Math.sin(a)*23],.9,chrome,dg);
+  }
+
+  // 14" Hi-Hat on drummer's FAR LEFT (+X)
+  const hhX=36,hhY=95,hhZ=17;
+  tube(1.1,hhY+12,chrome,hhX,(hhY+12)/2,hhZ,dg,10);
+  for(let k=0;k<3;k++)bar([hhX,12,hhZ],[hhX+Math.cos(k*2.094)*18,1,hhZ+Math.sin(k*2.094)*18],.9,chrome,dg);
+  mesh(new T.CylinderGeometry(16.5,17,.8,32),brass,hhX,hhY,hhZ,dg);
+  const hhTop=new T.Group();hhTop.position.set(hhX,hhY+1.4,hhZ);dg.add(hhTop);
+  mesh(new T.CylinderGeometry(16,16.5,.8,32),brass,0,0,0,hhTop);
+  mesh(new T.CylinderGeometry(3.6,4.5,1.4,18),brass,0,.7,0,hhTop);
+
+  // Cymbals: Left Crash (+X), Right Crash (-X), Ride (-X)
+  function makeCymbal(x,y,z,r,tiltZ,tiltX){
+   tube(1.1,y-10,chrome,x-Math.sign(x)*8,(y-10)/2,z+6,dg,10);
+   bar([x-Math.sign(x)*8,y-12,z+6],[x,y,z],.85,chrome,dg);
+   for(let k=0;k<3;k++)bar([x-Math.sign(x)*8,12,z+6],[x-Math.sign(x)*8+Math.cos(k*2.094)*20,1,z+6+Math.sin(k*2.094)*20],.9,chrome,dg);
+   const piv=new T.Group();piv.position.set(x,y,z);piv.rotation.set(tiltX,0,tiltZ);dg.add(piv);
+   mesh(new T.CylinderGeometry(r*.96,r,.9,36),brass,0,0,0,piv);
+   mesh(new T.CylinderGeometry(r*.18,r*.24,2.0,18),brass,0,.9,0,piv);
+   mesh(new T.CylinderGeometry(1.1,1.1,2.2,10),dark,0,1.6,0,piv);
+   return piv;
+  }
+  const crashL=makeCymbal(45,121,34,20,-.14,-.18);
+  const crashR=makeCymbal(-45,124,33,22,.14,-.18);
+  const ride=makeCymbal(-42,106,22,24,.16,-.14);
+
+  const stickMat=mat(0xe6c38d,.58,.04);
+  const sticks=[0,1].map(()=>mesh(new T.CylinderGeometry(.38,.66,34,10),stickMat,0,0,0,grp));
+
+  dg.updateMatrixWorld(true);
+  instrument.drums={g:dg,sticks,beaterPivot,hhTop,hhBaseY:hhY+1.4,cymbals:{crashL,crashR,ride},baseRot:{crashL:[-.18,-.14],crashR:[-.18,.14],ride:[-.14,.16]}};
+ }
+
+ // Dynamic instrument factory for MIDI-expanded roles
+ function ensureInstrument(id){
+  if(instrument[id])return instrument[id];
+  const [x,y,z]=locations[id];
+  if(id==='guitar2'){
+   instrument.guitar2=buildGuitar('guitar2',0xc97b36,false);
+  }else if(id==='brass'){
+   const bg=new T.Group();bg.position.set(x+4,124,z+22);grp.add(bg);
+   bar([0,24,-10],[0,18,0],1.2,brass,bg);
+   bar([0,18,0],[0,-16,6],2.6,brass,bg);
+   bar([0,-16,6],[0,-14,17],3.4,brass,bg);
+   const bell=mesh(new T.CylinderGeometry(8.5,3.2,24,20,1,true),brass,0,-2,19,bg);bell.rotation.x=-.12;
+   for(let i=0;i<6;i++)mesh(new T.CylinderGeometry(1.1,1.1,.8,10),ivory,2.4,10-i*4.2,2+i*.5,bg);
+   instrument.brass={g:bg};
+  }else if(id==='strings'){
+   const vg=new T.Group();vg.position.set(x+8,132,z+14);vg.rotation.set(.18,.42,-.28);grp.add(vg);
+   const vWood=mat(0x8e3b1b,.28,.12);
+   mesh(new T.CylinderGeometry(7.2,8.4,3.4,18),vWood,-6,0,0,vg);
+   mesh(new T.CylinderGeometry(6.0,6.5,3.4,18),vWood,4,0,0,vg);
+   box(28,2.6,1.6,ebony,18,0,1.2,vg);
+   box(4,1.2,2.2,ivory,-2,0,2.2,vg);
+   for(let i=0;i<4;i++)bar([-10,(i-1.5)*.45,2.6],[32,(i-1.5)*.45,2.6],.08,chrome,vg);
+   const bow=mesh(new T.CylinderGeometry(.28,.34,62,8),mat(0x6b3a1d,.45,.05),0,0,0,grp);
+   vg.updateMatrixWorld(true);
+   instrument.strings={g:vg,bow};
+  }else if(id==='synth'){
+   instrument.synth=buildKeyboard('synth',36,84,false);
+  }
+  return instrument[id];
+ }
+
+ function setInstrumentVisible(id,vis){
+  const inst=instrument[id];if(!inst)return;
+  if(inst.g)inst.g.visible=vis;
+  if(inst.strap)inst.strap.visible=vis;
+  if(inst.bow)inst.bow.visible=vis;
+ }
+
+ return {grp,mesh,box,bar,mat,instrument,ensureInstrument,setInstrumentVisible};
 }
 
-function targets(id,data,t,beat){
- const n=data?.note?.n??64,hit=data?.hit||0,energy=data?.energy||0;
- const [x,y,z]=locations[id],sin=Math.sin(beat*2*Math.PI);
+// -------------------- Real Instrument World-Space Target Calculation --------------------
+function localToWorld(T,obj,lx,ly,lz){
+ const v=new T.Vector3(lx,ly,lz);
+ obj.localToWorld(v);
+ return [v.x,v.y,v.z];
+}
+
+function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
+ const [x,y,z]=locations[id],hit=data?.hit||0,energy=data?.energy||0;
+ const notes=data?.notes||[],recent=data?.recent||[];
+
  if(id==='vocal'){
-  const sway=Math.sin(t*2.4),lift=energy*16+hit*4;
+  const sway=Math.sin(t*2.2),beatBob=Math.sin(beat*Math.PI*2);
+  const highPitch=notes.length?clamp((notes[0].n-64)/16,0,1):0;
+  const lift=energy*18+highPitch*10+hit*5;
+  // Vocalist faces +Z: Left hand (+X) gestures freely out to crowd, Right hand (-X) grips mic
   return {
-   l:[x+18+4*sway,114+lift+3*Math.sin(t*4.8),z+17+energy*6],
-   r:[x-4,140+energy*2.5*Math.sin(t*6)+hit*1.8,z+18],
-   lh:energy>.25?'open':'relaxed',
-   rh:'grip'
+   l:[x+24+6*sway+energy*5,112+lift+3.5*beatBob,z+18+energy*10],
+   r:[x-2,140+energy*2.5*Math.sin(t*5.5)+hit*2,z+16],
+   lh:energy>.35?'open':'relaxed',rh:'grip',
+   lPalm:[0,1,0],rPalm:[1,0,0]
   };
  }
- if(id==='guitar'||id==='bass'){
-  const neck=20+((n%12+12)%12)*2.55;
+
+ if(id==='guitar'||id==='guitar2'||id==='bass'){
+  const inst=set.ensureInstrument(id),st=perf[id];
+  const tuning=id==='bass'?BASS_TUNING:GUITAR_TUNING;
+  const v=solveFretboardVoicing(notes,tuning,st.fret);
+  const k=1-Math.exp(-dt*18);
+  st.fret=lerp(st.fret,v.fret,k);
+  st.str=lerp(st.str,v.str,k);
+
+  const fretX=inst.bridgeX+inst.scale/Math.pow(2,st.fret/12);
+  const strY=((inst.nStrings-1)/2-st.str)*(inst.neckW*.72/(inst.nStrings-1));
+  const lWorld=localToWorld(T,inst.g,fretX,strY-1.5,5.5);
+
+  let pickY=strY,pickX=id==='bass'?0:-4.5;
+  if(playing&&notes.length){
+   const newest=notes[0];
+   if(newest.time!==st.lastTime){st.lastTime=newest.time;st.strumDir*=-1;}
+   if(v.isChord){
+    pickY=Math.sin(Math.min(1,hit)*Math.PI)*st.strumDir*7.5;
+   }else{
+    pickY=strY+Math.sin(t*28)*1.8*Math.max(.3,hit);
+   }
+  }else{
+   pickY=Math.sin(beat*Math.PI*2)*.6;
+  }
+  const rWorld=localToWorld(T,inst.g,pickX,pickY,6.5);
+  // Left palm faces UP under neck; right palm faces inward toward strings
   return {
-   l:[x-9+neck*Math.cos(.23),100+neck*Math.sin(.23),z+30],
-   r:[x-13,100+8*(energy?Math.sin(t*35)*.45+hit:sin*.08),z+31],
-   lh:'grip',rh:'pinch'
+   l:lWorld,r:rWorld,
+   lh:v.isChord?'grip':'pinch',rh:id==='bass'?'relaxed':'pinch',
+   lPalm:[0,1,.2],rPalm:[0,0,-1]
   };
  }
- if(id==='keys'){
-  const offset=(n-60)*2.1,q=Math.max(-38,Math.min(38,offset));
+
+ if(id==='brass'){
+  const inst=set.ensureInstrument('brass'),st=perf.brass;
+  const pitch=notes.length?notes[0].n:64;
+  st.pitch=lerp(st.pitch,pitch,1-Math.exp(-dt*12));
+  const lift=clamp((st.pitch-58)/18,0,1)*6*energy;
+  inst.g.position.set(x+4,124+lift*.4,z+22);
+  inst.g.rotation.x=-.08-lift*.035;
   return {
-   l:[x-25+q*.35,115-(hit*1.3),z+37],
-   r:[x+12+q*.62,115-(hit*2.3),z+36],
-   lh:'relaxed',rh:'relaxed'
+   l:[x+10,134+lift*.5,z+23],
+   r:[x-2,118+lift*.4,z+25],
+   lh:'pinch',rh:'pinch',lPalm:[-1,0,0],rPalm:[1,0,0]
   };
  }
- const dx=x,dz=z+37,side=[38,40,37].includes(n),hihat=[42,44,46,49,51,52,53,55,57,59].includes(n);
- return {
-  l:[dx-25,106+(side?8*(1-hit):5),dz+11],
-  r:[dx+(hihat?(n===49?55:-50):18),hihat?135+(1-hit)*9:122+8*(1-hit),dz+13],
-  lh:'grip',rh:'grip'
- };
+
+ if(id==='strings'){
+  const inst=set.ensureInstrument('strings'),st=perf.strings;
+  const pitch=notes.length?notes[0].n:67;
+  st.pitch=lerp(st.pitch,pitch,1-Math.exp(-dt*14));
+  const fingerPos=clamp((st.pitch-55)/24,0,1)*18;
+  const lWorld=localToWorld(T,inst.g,8+fingerPos,0,3.2);
+  if(playing&&energy>.05)st.bowPhase+=dt*(3.4+energy*3.2);
+  const bowStroke=Math.sin(st.bowPhase)*18*Math.max(.2,energy);
+  const bowPt=localToWorld(T,inst.g,-2,bowStroke,4.5);
+  const rWorld=[bowPt[0]-14,bowPt[1]-4,bowPt[2]+10];
+  const A=new T.Vector3(...rWorld),B=new T.Vector3(...bowPt);
+  const dir=B.clone().sub(A).normalize();
+  inst.bow.position.copy(A.clone().addScaledVector(dir,26));
+  inst.bow.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir);
+  return {l:lWorld,r:rWorld,lh:'grip',rh:'pinch',lPalm:[0,1,0],rPalm:[0,-1,0]};
+ }
+
+ if(id==='keys'||id==='synth'){
+  const inst=set.ensureInstrument(id),st=perf[id];
+  const minKey=inst.minKey,maxKey=inst.maxKey;
+  const activeSet=new Set(notes.map(n=>clamp(n.n,minKey,maxKey)));
+
+  const pk=1-Math.exp(-dt*30);
+  for(let m=minKey;m<=maxKey;m++){
+   const km=inst.keyMap[m];if(!km)continue;
+   km.press=lerp(km.press,activeSet.has(m)?1:0,pk);
+   km.pivot.rotation.x=km.press*.078;
+  }
+
+  // Because piano is rotated (yaw + Math.PI), local -X (low notes) is on the pianist's LEFT hand,
+  // and local +X (high notes) is on her RIGHT hand -> ZERO ARM CROSSING!
+  const valid=notes.map(n=>({...n,n:clamp(n.n,minKey,maxKey)})).filter(n=>inst.keyMap[n.n]).sort((a,b)=>a.n-b.n);
+  let leftNotes=valid.filter(n=>n.n<60),rightNotes=valid.filter(n=>n.n>=60);
+  if(!leftNotes.length&&rightNotes.length>=2){leftNotes=[rightNotes[0]];rightNotes=rightNotes.slice(1);}
+  if(!rightNotes.length&&leftNotes.length>=2){rightNotes=[leftNotes.at(-1)];leftNotes=leftNotes.slice(0,-1);}
+
+  if(!st.init){
+   st.lx=inst.keyMap[48].x;st.lz=4.8;
+   st.rx=inst.keyMap[67].x;st.rz=4.8;
+   st.init=true;
+  }
+  const hk=1-Math.exp(-dt*16);
+  let lSpan=0,rSpan=0,lDip=0,rDip=0;
+  if(leftNotes.length){
+   const lx=leftNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/leftNotes.length;
+   const lz=leftNotes.reduce((s,n)=>s+inst.keyMap[n.n].z,0)/leftNotes.length;
+   st.lx=lerp(st.lx,lx,hk);st.lz=lerp(st.lz,lz,hk);
+   lSpan=leftNotes.at(-1).n-leftNotes[0].n;
+   lDip=Math.max(...leftNotes.map(n=>n.hit))*1.8;
+  }
+  if(rightNotes.length){
+   const rx=rightNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/rightNotes.length;
+   const rz=rightNotes.reduce((s,n)=>s+inst.keyMap[n.n].z,0)/rightNotes.length;
+   st.rx=lerp(st.rx,rx,hk);st.rz=lerp(st.rz,rz,hk);
+   rSpan=rightNotes.at(-1).n-rightNotes[0].n;
+   rDip=Math.max(...rightNotes.map(n=>n.hit))*2.0;
+  }
+  // Keep hands naturally separated (left hand < right hand in piano local X)
+  if(st.lx>st.rx-14){const mid=(st.lx+st.rx)/2;st.lx=mid-7;st.rx=mid+7;}
+
+  const lWorld=localToWorld(T,inst.g,st.lx,7.2-lDip,st.lz+2.5);
+  const rWorld=localToWorld(T,inst.g,st.rx,7.2-rDip,st.rz+2.5);
+  return {
+   l:lWorld,r:rWorld,
+   lh:lSpan>=5?'open':'relaxed',rh:rSpan>=5?'open':'relaxed',
+   lPalm:[0,-1,0],rPalm:[0,-1,0]
+  };
+ }
+
+ // Drums (Real Right-Handed Kit: +X = drummer's LEFT [Hi-Hat +36, Snare +18, High Tom +13, CrashL +45],
+ // -X = drummer's RIGHT [Mid Tom -15, Floor Tom -36, Ride -42, CrashR -45])
+ const inst=set.instrument.drums,st=perf.drums,dg=inst.g;
+ const kitPt=(lx,ly,lz)=>localToWorld(T,dg,lx,ly,lz);
+
+ let lHit=0,rHit=0,kickHit=0,openHH=false;
+ // Natural open rock drumming stance: Left hand on Snare (+18), Right hand on Ride/Hi-Hat (-24..+28)
+ let lDest=[18,82,14],rDest=[-24,96,20];
+
+ for(const ev of recent){
+  const n=ev.n,h=ev.hit;
+  if(n===35||n===36){kickHit=Math.max(kickHit,h);}
+  else if(n===37||n===38||n===40){
+   if(h>=lHit){lHit=h;lDest=[18,80,14];}
+  }else if(n===42||n===44||n===46){
+   if(n===46)openHH=true;
+   if(h>=rHit){rHit=h;rDest=[32,99,17];} // right hand reaches cleanly over to hi-hat
+  }else if(n===51||n===53||n===59){
+   if(h>=rHit){rHit=h;rDest=[-40,110,22];}
+   st.cymVel.ride=Math.max(st.cymVel.ride,h*.28);
+  }else if(n===49){
+   if(h>=lHit){lHit=h;lDest=[43,125,33];}
+   st.cymVel.crashL=Math.max(st.cymVel.crashL,h*.55);
+  }else if(n===57){
+   if(h>=rHit){rHit=h;rDest=[-43,128,32];}
+   st.cymVel.crashR=Math.max(st.cymVel.crashR,h*.55);
+  }else if(n===48||n===50){
+   if(h>=lHit){lHit=h;lDest=[13,103,30];}
+  }else if(n===45||n===47){
+   if(h>=rHit){rHit=h;rDest=[-15,102,30];}
+  }else if(n===41||n===43){
+   if(h>=rHit){rHit=h;rDest=[-34,78,10];}
+  }
+ }
+
+ const dk=1-Math.exp(-dt*22);
+ for(let i=0;i<3;i++){
+  st.lTarget[i]=lerp(st.lTarget[i],lDest[i],dk);
+  st.rTarget[i]=lerp(st.rTarget[i],rDest[i],dk);
+ }
+ st.lHit=lHit;st.rHit=rHit;st.kickHit=lerp(st.kickHit,kickHit,1-Math.exp(-dt*28));
+ st.hhOpen=lerp(st.hhOpen,openHH?1:0,1-Math.exp(-dt*18));
+
+ inst.beaterPivot.rotation.x=st.kickHit*.42;
+ inst.hhTop.position.y=inst.hhBaseY+st.hhOpen*1.8;
+ for(const k of ['crashL','crashR','ride']){
+  st.cymTilt[k]=lerp(st.cymTilt[k],Math.sin(t*22)*st.cymVel[k],1-Math.exp(-dt*20));
+  st.cymVel[k]*=Math.exp(-dt*3.2);
+  const [bx,bz]=inst.baseRot[k];
+  inst.cymbals[k].rotation.x=bx+st.cymTilt[k];
+  inst.cymbals[k].rotation.z=bz+st.cymTilt[k]*.5;
+ }
+
+ // Place drummer's hands comfortably in front of seated torso (z = -6..+4) with wrists snapping down on hits!
+ const lLift=3+9*(1-Math.sin(clamp(lHit,0,1)*Math.PI));
+ const rLift=3+9*(1-Math.sin(clamp(rHit,0,1)*Math.PI));
+ const lHand=kitPt(clamp(st.lTarget[0]*.78+6,6,34),clamp(st.lTarget[1]+lLift,82,118),clamp(st.lTarget[2]-22,-10,8));
+ const rHand=kitPt(clamp(st.rTarget[0]*.75-4,-34,18),clamp(st.rTarget[1]+rLift,84,120),clamp(st.rTarget[2]-22,-10,8));
+ const lTip=kitPt(st.lTarget[0],st.lTarget[1]+(1-lHit)*4,st.lTarget[2]);
+ const rTip=kitPt(st.rTarget[0],st.rTarget[1]+(1-rHit)*4,st.rTarget[2]);
+
+ // Sticks extend forward from each hand right onto the struck drumhead/cymbal
+ for(const [i,hand,tip] of [[0,lHand,lTip],[1,rHand,rTip]]){
+  const s=inst.sticks[i],A=new T.Vector3(...hand),B=new T.Vector3(...tip);
+  const dir=B.clone().sub(A).normalize();
+  s.position.copy(A.clone().addScaledVector(dir,13));
+  s.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir);
+ }
+
+ return {l:lHand,r:rHand,lh:'grip',rh:'grip',lPalm:[0,-1,0],rPalm:[0,-1,0]};
 }
 
+// -------------------- Lite Mode Human Fallback --------------------
 function lowHuman(T,set,id){
- const [x,y,z]=locations[id],c=configs[id],g=new T.Group();g.position.set(x,0,z);set.grp.add(g);
+ const [x,y,z]=locations[id],c=configs[id],g=new T.Group();
+ g.position.set(x,0,z);g.rotation.y=stances[id]?.yaw||0;set.grp.add(g);
  const m=set.mat,body=m(c.shirt,.88),pants=m(c.pants,.8),skin=m(c.skin,.74),hair=m(c.hair,.85),shoe=m(c.shoe||0x13131a),black=m(0x201918);
  const sc=c.height/178;g.scale.setScalar(sc);
  function ell(rx,ry,rz,mt,px,py,pz){const o=set.mesh(new T.SphereGeometry(1,12,8),mt,px,py,pz,g);o.scale.set(rx,ry,rz);return o}
@@ -240,48 +801,56 @@ function lowHuman(T,set,id){
  for(const s of [-1,1]){
   const u=limb(5.8,7.2,body),f=limb(4.0,5.0,c.top==='long'?body:skin),hand=ell(4.2,5.8,2.7,skin,0,0,0);
   arms[s]={u,f,hand};
-  const hip=[s*8.8,92,0],knee=[s*10.5,49,4],foot=[s*11.5,7,2];
-  aim(limb(7.8,9.8,pants),hip,knee);aim(limb(5.8,7.8,pants),knee,foot);ell(6.8,5,13,shoe,s*11.5,5,6);
+  const hip=[s*9.5,92,0],knee=[s*13,49,4],foot=[s*15,7,s>0?-3:5];
+  aim(limb(7.8,9.8,pants),hip,knee);aim(limb(5.8,7.8,pants),knee,foot);ell(6.8,5,13,shoe,s*15,5,s>0?1:9);
  }
- function pose(data,t,beat){
-  const tar=targets(id,data,t,beat),bump=data.energy*.7*Math.sin(t*11+z);
+ function pose(tar,data,t){
+  const bump=(data?.energy||0)*.7*Math.sin(t*11+z);
+  const yaw=stances[id]?.yaw||0,cy=Math.cos(-yaw),sy=Math.sin(-yaw);
   for(const [side,point] of [[-1,tar.r],[1,tar.l]]){
-   const a=arms[side],q=point.map((n,i)=>(n-[x,y,z][i])/sc),shoulder=[side*19,137,0],elbow=[side*(26+Math.abs(q[0])*.04),112+q[1]*.035,15];
+   const a=arms[side];
+   const dx=(point[0]-x)/sc,dy=(point[1]-y)/sc,dz=(point[2]-z)/sc;
+   const q=[dx*cy+dz*sy,dy,-dx*sy+dz*cy];
+   const shoulder=[side*19,137,0],elbow=[side*(28+Math.abs(q[0])*.05),112+q[1]*.035,14];
    aim(a.u,shoulder,elbow);aim(a.f,elbow,q);a.hand.position.set(...q);a.hand.quaternion.copy(a.f.quaternion);
   }
-  head.rotation.z=.12*bump;hairMesh.rotation.z=head.rotation.z;head.rotation.x=.05*Math.sin(t*12)*data.energy;g.rotation.z=.01*bump;
+  head.rotation.z=.12*bump;hairMesh.rotation.z=head.rotation.z;head.rotation.x=.05*Math.sin(t*12)*(data?.energy||0);g.rotation.z=.01*bump;
  }
  return {pose,g};
 }
 
-function moveSticks(T,set,data,t,beat){
- const q=targets('drums',data,t,beat),hit=data.hit||0;
- for(const [i,a] of [q.l,q.r].entries()){
-  const s=set.sticks[i],start=new T.Vector3(...a),end=new T.Vector3(a[0]+(i?5:-3),a[1]-12-13*hit,a[2]+16);
-  s.position.copy(start).lerp(end,.5);
-  s.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),end.clone().sub(start).normalize());
- }
-}
-
+// -------------------- Camera Presets & Stepping --------------------
 function camGoal(mode,time,playing){
- const seq=['wide','vocal','guitar','wide','bass','drums','keys','wide'];
+ if(mode==='free')return orbitCameraGoal();
+ const seq=['wide',...roleIds.flatMap((id,i)=>i%2===1?[id,'wide']:[id])];
  const r=mode==='auto'?(playing?seq[Math.floor(time/6)%seq.length]:'wide'):mode;
- if(r==='wide')return {p:[0,182,Math.max(595,950/Math.max(1.05,vp.clientWidth/vp.clientHeight))],look:[0,108,-16],label:'WIDE SHOT'};
+ if(r==='wide'){
+  const extra=Math.max(0,roleIds.length-5);
+  return {p:[0,184+extra*6,Math.max(595+extra*35,(950+extra*45)/Math.max(1.05,vp.clientWidth/vp.clientHeight))],look:[0,108,-16],label:'WIDE SHOT · 마우스로 회전·확대 가능'};
+ }
  const p=picks[r]||picks.vocal;
- const dx=r==='vocal'?24:r==='guitar'?-66:r==='bass'?-48:55;
- const dz=r==='vocal'?235:325;
- const dy=r==='vocal'?26:66;
- return {p:[p[0]+dx,p[1]+dy,p[2]+dz],look:[p[0],p[1]+(r==='vocal'?10:12),p[2]],label:r.toUpperCase()+' CLOSE-UP'};
+ const dx=r==='vocal'?20:r==='guitar'||r==='guitar2'||r==='brass'?-52:r==='bass'?-44:r==='drums'?-30:48;
+ const dz=r==='vocal'||r==='brass'||r==='strings'?215:r==='keys'||r==='synth'?240:r==='drums'?250:260;
+ const dy=r==='vocal'||r==='brass'||r==='strings'?24:r==='keys'||r==='synth'?58:52;
+ return {p:[p[0]+dx,p[1]+dy,p[2]+dz],look:[p[0],p[1]+(r==='vocal'||r==='brass'||r==='strings'?10:6),p[2]],label:r.toUpperCase()+' CLOSE-UP'};
 }
 
-function cameraStep(T,camera,goal,delta){
- const p=new T.Vector3(...goal.p);
- camera.position.lerp(p,Math.min(1,delta*2.4));
- camera.userData.look??=new T.Vector3(...goal.look);
- camera.userData.look.lerp(new T.Vector3(...goal.look),Math.min(1,delta*2.4));
+function cameraStep(T,camera,goal,delta,immediate=false){
+ const p=new T.Vector3(...goal.p),lk=new T.Vector3(...goal.look);
+ camera.userData.look??=lk.clone();
+ if(immediate){
+  camera.position.copy(p);
+  camera.userData.look.copy(lk);
+ }else{
+  const k=Math.min(1,delta*3.0);
+  camera.position.lerp(p,k);
+  camera.userData.look.lerp(lk,k);
+  syncOrbitFromPose([camera.position.x,camera.position.y,camera.position.z],[camera.userData.look.x,camera.userData.look.y,camera.userData.look.z]);
+ }
  camera.lookAt(camera.userData.look);
 }
 
+// -------------------- Lite Renderer Setup --------------------
 function ensureLow(){
  if(low)return low;
  const T=L;let renderer,software=false;
@@ -289,63 +858,83 @@ function ensureLow(){
   renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.35;
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
  }catch(e){
   const replacement=canvas.cloneNode();canvas.replaceWith(replacement);canvas=replacement;
   renderer=makeSoftwareRenderer(canvas);software=true;softwareFallback=true;
  }
- const scene=new T.Scene();scene.background=new T.Color(0x080a15);scene.fog=new T.Fog(0x080a15,820,1650);
- const camera=new T.PerspectiveCamera(43,1,1,2400);camera.position.set(0,208,880);camera.lookAt(0,104,-16);
- scene.add(new T.HemisphereLight(0x969bd1,0x3c263c,1.65));
- const a=new T.DirectionalLight(0xffe1c2,2.8);a.position.set(-100,300,420);a.castShadow=true;a.shadow.mapSize.set(1024,1024);
- Object.assign(a.shadow.camera,{left:-420,right:420,top:240,bottom:-240,near:1,far:950});scene.add(a);
- const b=new T.DirectionalLight(0x7287ff,2.4);b.position.set(240,300,-340);scene.add(b);
+ const scene=new T.Scene();scene.background=new T.Color(0x1b1d24);
+ const camera=new T.PerspectiveCamera(43,1,1,3000);camera.position.set(0,182,660);camera.lookAt(0,108,-16);
+ scene.add(new T.HemisphereLight(0xf2f4fa,0x3a3b42,1.5));
+ const a=new T.DirectionalLight(0xfff5e8,2.3);a.position.set(-140,340,380);a.castShadow=true;a.shadow.mapSize.set(1024,1024);
+ Object.assign(a.shadow.camera,{left:-440,right:440,top:240,bottom:-240,near:1,far:1000});scene.add(a);
+ const b=new T.DirectionalLight(0xdce6ff,1.2);b.position.set(240,280,-300);scene.add(b);
  const set=stageSet(T,scene);
- if(software)for(const beam of set.beams)beam.userData.cpuSkip=true;
- const humans=Object.fromEntries(roleIds.map(id=>[id,lowHuman(T,set,id)]));
+ const humans={};
+ function syncLineup(ids){
+  for(const id of ids){
+   set.ensureInstrument(id);
+   if(!humans[id])humans[id]=lowHuman(T,set,id);
+  }
+  for(const id of Object.keys(humans)){
+   const on=ids.includes(id);
+   humans[id].g.visible=on;
+   set.setInstrumentVisible(id,on);
+  }
+ }
+ syncLineup(roleIds);
  low={
+  syncLineup,
   resize(){const {width,height}=vp.getBoundingClientRect();renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();},
   draw(s,dt){
-   for(const id of roleIds)humans[id].pose(s.roles[id]||{energy:0,note:null,hit:0},s.time,s.beatPhase);
-   moveSticks(T,set,s.roles.drums||{energy:0,note:null,hit:0},s.time,s.beatPhase);
-   for(let i=0;i<set.beams.length;i++)set.beams[i].material.opacity=.026+(s.playing?.04*(.5+.5*Math.sin(s.time*2+i)):0);
-   const g=camGoal(R.value,s.time,s.playing);badge.textContent=g.label;cameraStep(T,camera,g,dt);renderer.render(scene,camera);
+   for(const id of roleIds){
+    if(!humans[id])continue;
+    const d=s.roles[id]||{energy:0,note:null,hit:0,notes:[],recent:[]};
+    const tar=updateAndGetTargets(T,set,id,d,s.time,s.beatPhase,dt,s.playing);
+    humans[id].pose(tar,d,s.time);
+   }
+   const g=camGoal(R.value,s.time,s.playing);badge.textContent=g.label;
+   cameraStep(T,camera,g,dt,R.value==='free');
+   renderer.render(scene,camera);
   }
  };
  low.resize();
  return low;
 }
 
+// -------------------- Realistic Human Lab Renderer Setup (Default) --------------------
 async function setupHi(){
  const {Stage,THREE:T}=await import('./human/js/gfx.js'),{Human}=await import('./human/js/human.js'),{HumanLab}=await import('./human/js/api.js'),{Measures,DEFAULT,setSex}=await import('./human/js/recipe.js');
  const stage=new Stage(hc,{webgl:true});
  await stage.init();
- stage.light('night');
- stage.exposure.value=1.32;
- stage.sssOn.value=.68;
+ stage.light('studio');
+ stage.bgA.value.set('#2c303a');
+ stage.bgB.value.set('#14161b');
+ stage.exposure.value=1.08;
+ stage.sssOn.value=.72;
  stage.camera.fov=43;
- stage.camera.position.set(0,208,880);
- stage.camera.lookAt(0,104,-16);
- stage.focus(0,110,-15,430);
+ stage.camera.near=5;
+ stage.camera.far=3200;
+ stage.camera.position.set(0,182,660);
+ stage.camera.lookAt(0,108,-16);
+ stage.focus(0,110,-15,440);
 
  const set=stageSet(T,stage.scene);
  const humans={};
  const measures=new Measures(await (await fetch('./human/data/measures.json')).json());
- let first;
+ let first=null,spawning=false;
  const hex=x=>'#'+x.toString(16).padStart(6,'0');
 
- for(const id of roleIds){
-  loadMsg.textContent='실사 한국식 밴드 모델 준비 중 · '+(Object.keys(humans).length+1)+'/'+roleIds.length;
+ async function spawnMember(id,idx,total){
+  if(humans[id])return humans[id];
+  loadMsg.textContent='실사 한국식 락밴드 모델 준비 중 · '+idx+'/'+total;
   const h=new Human(stage,'./human/data/');
   if(!first){await h.loadAssets();first=h;}else{h.D=first.D;h.X=first.X;h.buf=first.buf;h.build();}
-  const lab=new HumanLab();lab.human=h;lab.stage=stage;lab.measures=measures;lab.hairQ=.34;
-  const c=configs[id];
+  const lab=new HumanLab();lab.human=h;lab.stage=stage;lab.measures=measures;lab.hairQ=.32;
+  const c=configs[id],st=stances[id]||{yaw:0,hips:[0,-2,0],feet:{l:[14,0,-4],r:[-14,0,6]}};
   let r=structuredClone(DEFAULT);
   if(c.sex==='f')r=setSex(r,'f');
-  r.name=id;
-  r.light='night';
-  r.mood=c.mood;
-  r.scale.height=c.height;
+  r.name=id;r.light='studio';r.mood=c.mood;r.scale.height=c.height;
   r.skin={...r.skin,tone:c.tone,redness:c.redness,freckles:c.freckles,stubble:0,lips:c.lips,relief:c.relief};
   r.eyes={...r.eyes,color:c.eye,inner:c.eyeInner,pupil:.38,ring:.84};
   r.clothes={
@@ -356,49 +945,160 @@ async function setupHi(){
   };
   r.hair={
    ...r.hair,
-   style:c.hairStyle,color:hex(c.hair),density:.40,length:c.hairLen,volume:c.hairVol,
+   style:c.hairStyle,color:hex(c.hair),density:.38,length:c.hairLen,volume:c.hairVol,
    side:c.side,seed:c.seed,brows:c.sex==='f'?.82:1.05,lashes:c.sex==='f'?1.28:1.0
   };
   lab.load(r);await lab.ready;
-  h.motion.teleport(locations[id][0],locations[id][2],0);
-  h.motion.look=[locations[id][0],130,locations[id][2]+110];
-  h.motion.fidget=.4;
+  h.motion.teleport(locations[id][0],locations[id][2],st.yaw);
+  // Apply real rock-band wide stance via Human Lab's native user foot/hip offsets!
+  h.motion.user={hips:[...st.hips],feet:{l:[...st.feet.l],r:[...st.feet.r]}};
+  h.motion.armOut=.18;
+  h.motion.look=[locations[id][0]+Math.sin(st.yaw)*110,130,locations[id][2]+Math.cos(st.yaw)*110];
+  h.motion.fidget=.35;
   h.useCorrectives=true;
   humans[id]=h;
+  return h;
  }
+
+ async function syncLineup(ids){
+  if(spawning)return;
+  const missing=ids.filter(id=>!humans[id]);
+  if(missing.length){
+   spawning=true;
+   loadMsg.hidden=false;
+   try{
+    for(let i=0;i<missing.length;i++){
+     const id=missing[i];
+     set.ensureInstrument(id);
+     await spawnMember(id,Object.keys(humans).length+1,ids.length);
+    }
+   }finally{
+    spawning=false;
+    loadMsg.hidden=true;
+   }
+  }
+  for(const id of Object.keys(humans)){
+   const on=ids.includes(id);
+   humans[id].group.visible=on;
+   set.setInstrumentVisible(id,on);
+  }
+ }
+
+ await syncLineup(roleIds);
 
  let lastPose=0;
  function draw(s,dt){
   const goal=camGoal(R.value,s.time,s.playing);
   badge.textContent=goal.label;
-  cameraStep(T,stage.camera,goal,dt);
-  for(let i=0;i<set.beams.length;i++){
-   set.beams[i].material.opacity=.028+(s.playing?.042*(.5+.5*Math.sin(s.time*2+i)):0);
+  cameraStep(T,stage.camera,goal,dt,R.value==='free');
+
+  const frameTargets={};
+  for(const id of roleIds){
+   if(!humans[id])continue;
+   const d=s.roles[id]||{energy:0,note:null,hit:0,notes:[],recent:[]};
+   frameTargets[id]=updateAndGetTargets(T,set,id,d,s.time,s.beatPhase,dt,s.playing);
   }
+
   lastPose+=dt;
-  if(lastPose>=.075){
-   const step=Math.min(lastPose,.11);lastPose=0;
+  if(lastPose>=.06){
+   const step=Math.min(lastPose,.10);lastPose=0;
+   const bandE=roleIds.reduce((acc,k)=>acc+(s.roles[k]?.energy||0),0)/Math.max(1,roleIds.length);
+   const beatRad=s.beatPhase*Math.PI*2;
+   const beatSin=Math.sin(beatRad),beatBounce=Math.max(0,Math.sin(beatRad));
+   const halfSin=Math.sin(s.time*(s.bpm/60)*Math.PI);
+   const kickP=perf.drums.kickHit;
+
    for(const id of roleIds){
-    const h=humans[id],d=s.roles[id]||{energy:0,note:null,hit:0},q=targets(id,d,s.time,s.beatPhase);
-    h.motion.reach.l={pos:q.l,hand:q.lh,at:.55,w:1,rate:20};
-    h.motion.reach.r={pos:q.r,hand:q.rh,at:.55,w:1,rate:20};
-    h.motion.look=[locations[id][0]+(s.playing?10*Math.sin(s.time*1.6+roleIds.indexOf(id)):0),id==='vocal'?136:124,locations[id][2]+110];
+    const h=humans[id];if(!h||!frameTargets[id])continue;
+    const d=s.roles[id]||{energy:0,note:null,hit:0,notes:[],recent:[]},q=frameTargets[id];
+    const idx=roleIds.indexOf(id),st=stances[id]||{yaw:0};
+    const activeE=s.playing?Math.max(d.energy,bandE*.45,.16):0;
+    const highPitch=d.notes?.length?clamp((d.notes[0].n-62)/18,0,1):0;
+
+    h.motion.reach.l={pos:q.l,hand:q.lh,palm:q.lPalm,at:.55,w:1,rate:24};
+    h.motion.reach.r={pos:q.r,hand:q.rh,palm:q.rPalm,at:.55,w:1,rate:24};
+
+    const lookCrowd=s.playing&&Math.sin(s.time*.55+idx*1.7)>0;
+    h.motion.look=[
+     id==='keys'||id==='synth'?(lookCrowd?locations[id][0]-45:q.r[0]):
+     id==='guitar'||id==='guitar2'||id==='bass'?(lookCrowd?locations[id][0]+35:q.l[0]):
+     locations[id][0]+Math.sin(st.yaw)*90+(s.playing?24*Math.sin(s.time*.9+idx):0),
+     id==='vocal'?140+highPitch*10:id==='keys'||id==='synth'?(lookCrowd?130:96):124,
+     locations[id][2]+Math.cos(st.yaw)*110
+    ];
+
     if(id==='vocal'){
-     h.face.talk=s.playing?Math.min(1.2,d.energy*1.25+(d.hit||0)*.25):0;
+     h.face.talk=s.playing?Math.min(1.25,d.energy*1.3+(d.hit||0)*.28):0;
     }
+
     h.motion.pre=(p)=>{
-     const P=h.rig.P,groove=s.playing?Math.max(d.energy,.18):0;
-     p[P.head_bend]+=.06*groove*Math.sin(s.time*10.5+roleIds.indexOf(id));
-     p[P.spine_lean0]+=.035*groove*Math.sin(s.time*4.8+roleIds.indexOf(id));
+     const P=h.rig.P;
+     if(!s.playing)return;
+
+     if(id==='vocal'){
+      const sway=Math.sin(s.time*2.1)*(.06+.09*activeE);
+      p[0]+=sway*3.4;
+      p[1]-=beatBounce*(.2+.25*bandE);
+      p[P.spine_lean0]+=sway;
+      p[P.spine_twist1]+=Math.sin(s.time*1.65)*.12*activeE;
+      p[P.spine_bend0]+=.06*d.energy-.05*highPitch;
+      p[P.neck_bend]+=.04*d.energy-.06*highPitch;
+      p[P.head_bend]+=.09*beatSin*activeE-.08*highPitch;
+     }else if(id==='guitar'||id==='guitar2'){
+      const soloFeel=d.energy>.55&&highPitch>.3?1:0;
+      p[0]+=halfSin*(.45+.55*activeE);
+      p[1]-=(beatBounce*.32+kickP*.26)*activeE;
+      p[P.spine_bend0]+=(soloFeel?-.12:.06)*activeE+.05*beatSin*activeE;
+      p[P.spine_lean0]+=halfSin*.11*activeE;
+      p[P.spine_twist1]+=(soloFeel?.18:-.09)*Math.sin(s.time*1.9+idx)*activeE;
+      p[P.neck_bend]+=.08*beatSin*activeE;
+      p[P.head_bend]+=.14*beatSin*activeE+(d.hit||0)*.05;
+     }else if(id==='bass'){
+      p[0]+=halfSin*.52*activeE;
+      p[1]-=(kickP*.46+beatBounce*.28)*activeE;
+      p[P.spine_lean0]+=halfSin*.10*activeE;
+      p[P.spine_bend0]+=.06*kickP+.04*beatSin*activeE;
+      p[P.neck_bend]+=.07*beatSin*activeE;
+      p[P.head_bend]+=.13*beatSin*activeE+.07*kickP;
+     }else if(id==='keys'||id==='synth'){
+      const regLean=clamp((perf[id].rx+perf[id].lx)/120,-.5,.5);
+      p[1]-=beatBounce*.22*activeE;
+      p[P.spine_lean0]+=-regLean*.14+halfSin*.06*activeE;
+      p[P.spine_twist1]+=-regLean*.16;
+      p[P.spine_bend0]+=.05+.04*beatSin*activeE;
+      p[P.neck_bend]+=.05*beatSin*activeE;
+      p[P.head_bend]+=.10*beatSin*activeE+(d.hit||0)*.04;
+     }else if(id==='drums'){
+      const kitAim=clamp((perf.drums.rTarget[0]+perf.drums.lTarget[0])/95,-.45,.45);
+      p[P.spine_twist1]+=kitAim*.24;
+      p[P.spine_lean0]+=kitAim*.09+halfSin*.04*activeE;
+      p[P.spine_bend0]+=.06+.05*(perf.drums.lHit+perf.drums.rHit)*.5;
+      p[P.neck_bend]+=.07*beatSin*activeE;
+      p[P.head_bend]+=.14*beatSin*activeE+perf.drums.lHit*.09;
+     }else if(id==='brass'||id==='strings'){
+      p[0]+=halfSin*.35*activeE;
+      p[1]-=beatBounce*.22*activeE;
+      p[P.spine_lean0]+=halfSin*.09*activeE;
+      p[P.spine_bend0]+=(id==='brass'?-.08*highPitch:.05)*activeE;
+      p[P.head_bend]+=.08*beatSin*activeE;
+     }
     };
     h.update(step);
    }
   }
-  moveSticks(T,set,s.roles.drums||{energy:0,note:null,hit:0},s.time,s.beatPhase);
   stage.render();
  }
- return {draw,resize(){const {width,height}=vp.getBoundingClientRect();stage.resize(width,height,Math.min(devicePixelRatio,1.0))}};
+ return {draw,syncLineup,resize(){const {width,height}=vp.getBoundingClientRect();stage.resize(width,height,Math.min(devicePixelRatio,1.0))}};
 }
+
+// Listen for dynamic MIDI lineup changes from player.js
+window.addEventListener('riff-lineup',e=>{
+ const ids=e.detail?.roleIds;
+ if(!ids||!ids.length)return;
+ roleIds=[...ids];
+ if(hi)hi.syncLineup(roleIds).catch(err=>console.error(err));
+ if(low)low.syncLineup(roleIds);
+});
 
 function switchToLite(msg){
  current='lite';
@@ -412,11 +1112,11 @@ function switchToLite(msg){
 async function activateHigh(){
  if(highLoading)return;
  if(softwareFallback){
-  window.riffError('현재 브라우저에서 WebGL2를 사용할 수 없어 라이트 무대로 재생합니다. 실사 모델은 WebGL2 지원 기기에서 사용할 수 있어요.');
+  window.riffError('현재 브라우저에서 WebGL2를 사용할 수 없어 라이트 무대로 재생합니다.');
   return;
  }
  if(!hi){
-  highLoading=true;quality.disabled=true;loadMsg.hidden=false;loadMsg.textContent='실사 한국식 밴드 데이터 불러오는 중…';
+  highLoading=true;quality.disabled=true;loadMsg.hidden=false;loadMsg.textContent='실사 한국식 락밴드 데이터 불러오는 중…';
   try{
    hi=await setupHi();
   }catch(e){
@@ -444,7 +1144,7 @@ quality.onclick=async()=>{
  await activateHigh();
 };
 
-// Realistic 5-piece Korean band is now the default on startup
+// Realistic 5-piece Korean band is the default on startup (auto-expands if MIDI needs more members)
 activateHigh();
 
 let last=performance.now();

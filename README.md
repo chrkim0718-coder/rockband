@@ -1,4 +1,4 @@
-# Riff Stage
+# 락밴드 (ROCKBAND)
 Independent browser-local MIDI live stage featuring a 5-piece Korean-style band (Keyboards, Drums, Vocal, Electric Guitar, Bass) with an original 32-bar demo, NEON CIRCUIT.
 Launch the static dist directory over an HTTP server; no back end. MIDI 0/1, 12 MB limit, GM percussion channel 10. Supports local file, transport, seek, playback rate, volume, and camera views.
 Realistic Human Lab MHR 5-member stage is enabled by default on WebGL2 devices, using code and adapted assets from Human Lab, maintained at https://github.com/ndr3svt/humanLab (Apache-2.0, Meta MHR Apache-2.0, CMU data terms included), with automatic fallback to a lightweight 5-member stylized stage when WebGL2 is unavailable. No upstream songs included. Vocal/guitar/keyboard/drum poses are approximate note-responsive reaching and lip-sync, not validated instrument fingering. Human Lab is adapted for shared scene and per-character targets. Credits in dist/credits.html.

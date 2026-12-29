@@ -1,4 +1,4 @@
-RIFF STAGE – 5인조 한국식 밴드 로컬 실행 안내
+락밴드 (ROCKBAND) – 5인조 한국식 밴드 로컬 실행 안내
 1. ZIP 압축을 풉니다.
 2. 터미널에서 RIFF-STAGE 폴더로 이동합니다.
 3. python3 -m http.server 8000 --directory dist
