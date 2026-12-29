@@ -1167,14 +1167,19 @@ async function setupHi(){
     ];
 
     if(id==='vocal'){
-     // Strictly ONLY sing / open mouth when vocal energy is actually present!
-     if(s.playing&&playE>.12&&d.mouth){
+     // Strictly ONLY sing / open mouth when vocal energy is actually present, with expressive jaw opening!
+     if(s.playing&&playE>.08&&d.mouth){
       h.face.talk=0;
-      const ex=expandFace(d.mouth);
-      for(let i=0;i<72;i++)h.face.extra[i]=lerp(h.face.extra[i],ex[i],.45);
-     }else if(s.playing&&playE>.14){
+      const boosted={
+       ...d.mouth,
+       jawDrop:clamp((d.mouth.jawDrop||0)*1.55+playE*.22,0,.95),
+       lowerLipDepressor:clamp((d.mouth.lowerLipDepressor||0)*1.35+playE*.12,0,.85)
+      };
+      const ex=expandFace(boosted);
+      for(let i=0;i<72;i++)h.face.extra[i]=lerp(h.face.extra[i],ex[i],.55);
+     }else if(s.playing&&playE>.10){
       for(let i=0;i<72;i++)h.face.extra[i]*=.75;
-      h.face.talk=Math.min(1.25,playE*1.3+(d.hit||0)*.25);
+      h.face.talk=Math.min(1.3,playE*1.35+(d.hit||0)*.25);
      }else{
       for(let i=0;i<72;i++)h.face.extra[i]*=.7;
       h.face.talk=0;

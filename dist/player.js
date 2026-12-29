@@ -437,15 +437,15 @@ function createAudioBandPlayer(audioBuffer){
    if(chord)roles.guitar.chord=chord;
   }
 
-  // 5. Vocal: requires strong CENTERED vocal dominance (Mid > Side) + formant presence so wide stereo synth intros stay silent!
-  const centerRatio=vocMid.avg/(vocSide.avg+.04);
-  const vocRaw=(vocMid.avg>.26&&centerRatio>1.35)?Math.min(1,(vocMid.avg-.22)*2.1):0;
-  vocSmooth+=(vocRaw-vocSmooth)*(1-Math.exp(-dt*12));
-  if(vocSmooth>.12){
-   const fm=formant(floatData,binHz,dt);
+  // 5. Vocal: Human Studio dB-calibrated formant listener + realistic Mid/Side gate (works on reverb-rich pop/rock vocals too!)
+  const fm=formant(floatData,binHz,dt);
+  const centerRatio=vocMid.avg/(vocSide.avg+.03);
+  const vocRaw=(vocMid.avg>.13&&centerRatio>.92)?Math.min(1,Math.max(fm.level,(vocMid.avg-.10)*2.4)):0;
+  vocSmooth+=(vocRaw-vocSmooth)*(1-Math.exp(-dt*14));
+  if(vocSmooth>.08){
    roles.vocal.mouth=fm.expr;
    const vNote=hzToMidi(vocMid.peakHz,55,81);
-   const ev={n:vNote,time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vocMid.flux*9+.2)};
+   const ev={n:vNote,time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vocMid.flux*9+.25)};
    roles.vocal.notes.push(ev);roles.vocal.note=ev;roles.vocal.hit=ev.hit;roles.vocal.energy=vocSmooth;
   }
 
@@ -564,12 +564,12 @@ function createMultiStemPlayer(stemBuffers){
   // 1. Isolated VOCAL stem -> exact Human Studio formant lip-sync ONLY when actually singing!
   if(nodes.vocal){
    const n=nodes.vocal,vb=readBand(n,220,3400);
-   if(vb.avg>.065){
+   if(vb.avg>.032){
     const fm=formant(n.f32,binHz,dt);
-    const vE=Math.max(fm.level,Math.min(1,(vb.avg-.05)*2.5));
-    if(vE>.10){
+    const vE=Math.max(fm.level,Math.min(1,(vb.avg-.025)*2.8));
+    if(vE>.07){
      roles.vocal.mouth=fm.expr;
-     const ev={n:hzToMidi(vb.peakHz,54,84),time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vb.flux*10+.2)};
+     const ev={n:hzToMidi(vb.peakHz,54,84),time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vb.flux*10+.25)};
      roles.vocal.notes.push(ev);roles.vocal.note=ev;roles.vocal.hit=ev.hit;roles.vocal.energy=vE;
     }
    }
