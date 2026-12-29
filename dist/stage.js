@@ -582,15 +582,13 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
  const notes=data?.notes||[],recent=data?.recent||[];
 
  if(id==='vocal'){
-  const sway=Math.sin(t*2.2),beatBob=Math.sin(beat*Math.PI*2);
-  const highPitch=notes.length?clamp((notes[0].n-64)/16,0,1):0;
-  const lift=energy*18+highPitch*10+hit*5;
-  // Vocalist faces +Z: Left hand (+X) gestures freely out to crowd, Right hand (-X) grips mic
+  // Calm, soulful live vocalist posture: right hand steady on mic, left hand relaxed near waist/chest with gentle slow phrasing
+  const slowPhrase=Math.sin(t*.85),gentleLift=energy*10+Math.max(0,slowPhrase)*4*energy;
   return {
-   l:[x+24+6*sway+energy*5,112+lift+3.5*beatBob,z+18+energy*10],
-   r:[x-2,140+energy*2.5*Math.sin(t*5.5)+hit*2,z+16],
-   lh:energy>.35?'open':'relaxed',rh:'grip',
-   lPalm:[0,1,0],rPalm:[1,0,0]
+   l:[x+17+slowPhrase*2.2,96+gentleLift,z+10+energy*5],
+   r:[x-2,139+energy*.9,z+16],
+   lh:'relaxed',rh:'grip',
+   lPalm:[-.6,-.5,.3],rPalm:[1,0,0]
   };
  }
 
@@ -1036,14 +1034,14 @@ async function setupHi(){
      if(!s.playing)return;
 
      if(id==='vocal'){
-      const sway=Math.sin(s.time*2.1)*(.06+.09*activeE);
-      p[0]+=sway*3.4;
-      p[1]-=beatBounce*(.2+.25*bandE);
+      const sway=Math.sin(s.time*1.15)*(.035+.045*activeE);
+      p[0]+=sway*2.2;
+      p[1]-=beatBounce*(.10+.14*bandE);
       p[P.spine_lean0]+=sway;
-      p[P.spine_twist1]+=Math.sin(s.time*1.65)*.12*activeE;
-      p[P.spine_bend0]+=.06*d.energy-.05*highPitch;
-      p[P.neck_bend]+=.04*d.energy-.06*highPitch;
-      p[P.head_bend]+=.09*beatSin*activeE-.08*highPitch;
+      p[P.spine_twist1]+=Math.sin(s.time*.95)*.06*activeE;
+      p[P.spine_bend0]+=.04*d.energy-.03*highPitch;
+      p[P.neck_bend]+=.03*d.energy-.04*highPitch;
+      p[P.head_bend]+=.055*beatSin*activeE-.05*highPitch;
      }else if(id==='guitar'||id==='guitar2'){
       const soloFeel=d.energy>.55&&highPitch>.3?1:0;
       p[0]+=halfSin*(.45+.55*activeE);
