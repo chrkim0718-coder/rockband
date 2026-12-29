@@ -139,8 +139,8 @@ const picks={
  synth:[262,104,-22]
 };
 
-const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme');
-let current='high',hi=null,highLoading=false,low=null,softwareFallback=false;
+const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme'),vrmWrap=document.getElementById('vrmWrap'),vrmFile=document.getElementById('vrmFile');
+let current='high',hi=null,highLoading=false,low=null,vrmStage=null,vrmLoading=false,softwareFallback=false;
 const BG_THEMES={
  rehearsal:{light:'studio',bgA:'#2c303a',bgB:'#14161b',exp:1.08,floor:0x3a2e25,apron:0x1f1915,wall:0x221d19,slatA:0x5c4432,slatB:0x3f3024,showWall:true},
  white:{light:'studio',bgA:'#f4f3ef',bgB:'#d9d7d0',exp:1.05,floor:0xe7e5df,apron:0xd0cec6,wall:0xf0eee8,slatA:0xe4e1d9,slatB:0xebe9e2,showWall:false},
@@ -1383,16 +1383,43 @@ window.addEventListener('riff-lineup',e=>{
  roleIds=[...ids];
  vocalSex=vSex;
  if(hi)hi.syncLineup(roleIds,vocalSex).catch(err=>console.error(err));
+ if(vrmStage)vrmStage.syncLineup(roleIds,vocalSex).catch(err=>console.error(err));
  if(low)low.syncLineup(roleIds);
 });
 
-function switchToLite(msg){
+async function switchToLite(msg){
+ if(vrmLoading)return;
  current='lite';
  hc.classList.add('hidden');
  canvas.classList.remove('hidden');
  quality.textContent='실사 모델';
- try{ensureLow().resize();}catch(e){window.riffError('3D 렌더러 초기화 오류: '+e.message);}
  if(msg)window.riffError(msg);
+ // Use VRM (@pixiv/three-vrm) as Lite Mode when WebGL is available; fall back to procedural lowHuman if offline/error
+ if(!softwareFallback&&!vrmStage){
+  vrmLoading=true;quality.disabled=true;loadMsg.hidden=false;loadMsg.textContent='VRM 라이트 모드 불러오는 중…';
+  try{
+   const {createVrmLiteStage}=await import('./vrm-stage.js');
+   vrmStage=await createVrmLiteStage({
+    canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect:R,
+    themeKey:bgSelect?.value||'rehearsal',
+    onStatus:txt=>{loadMsg.textContent=txt;}
+   });
+   await vrmStage.syncLineup(roleIds,vocalSex);
+   vrmStage.resize();
+   if(vrmWrap)vrmWrap.hidden=false;
+  }catch(e){
+   console.error(e);
+   vrmStage=null;
+   try{ensureLow().resize();}catch(err){window.riffError('3D 렌더러 초기화 오류: '+err.message);}
+  }finally{
+   quality.disabled=false;loadMsg.hidden=true;vrmLoading=false;
+  }
+ }else if(vrmStage){
+  vrmStage.resize();
+  if(vrmWrap)vrmWrap.hidden=false;
+ }else{
+  try{ensureLow().resize();}catch(e){window.riffError('3D 렌더러 초기화 오류: '+e.message);}
+ }
 }
 
 async function activateHigh(){
@@ -1407,7 +1434,7 @@ async function activateHigh(){
    hi=await setupHi();
   }catch(e){
    console.error(e);
-   switchToLite('실사 모델을 실행하지 못해 라이트 무대로 전환했습니다. '+e.message);
+   switchToLite('실사 모델을 실행하지 못해 VRM 라이트 무대로 전환했습니다. '+e.message);
   }finally{
    quality.disabled=false;loadMsg.hidden=true;highLoading=false;
   }
@@ -1416,23 +1443,33 @@ async function activateHigh(){
   current='high';
   canvas.classList.add('hidden');
   hc.classList.remove('hidden');
-  quality.textContent='라이트 모드';
+  if(vrmWrap)vrmWrap.hidden=true;
+  quality.textContent='VRM 라이트';
   hi.resize();
  }
 }
 
-function resize(){low?.resize();hi?.resize();}
+function resize(){low?.resize();vrmStage?.resize();hi?.resize();}
 new ResizeObserver(resize).observe(vp);
 
 bgSelect?.addEventListener('change',()=>{
  const k=bgSelect.value;
  hi?.setTheme(k);
+ vrmStage?.setTheme(k);
  low?.setTheme(k);
 });
 
+vrmFile?.addEventListener('change',async e=>{
+ const files=e.target.files;if(!files?.length||!vrmStage)return;
+ loadMsg.hidden=false;loadMsg.textContent='커스텀 VRM 캐릭터 불러오는 중…';
+ try{await vrmStage.loadCustomVrm(files);}
+ catch(err){window.riffError('VRM 파일을 불러오지 못했어요: '+err.message);}
+ finally{loadMsg.hidden=true;e.target.value='';}
+});
+
 quality.onclick=async()=>{
- if(highLoading)return;
- if(current==='high'){switchToLite();return;}
+ if(highLoading||vrmLoading)return;
+ if(current==='high'){await switchToLite();return;}
  await activateHigh();
 };
 
@@ -1562,6 +1599,7 @@ function frame(now){
  if(s.finished&&mediaRec&&mediaRec.state==='recording')stopRecording(false);
  try{
   if(current==='high'&&hi)hi.draw(s,dt);
+  else if(vrmStage)vrmStage.draw(s,dt);
   else if(low)low.draw(s,dt);
  }catch(e){
   if(current==='high'){
