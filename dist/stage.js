@@ -140,7 +140,7 @@ const picks={
 };
 
 const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme'),vrmWrap=document.getElementById('vrmWrap'),vrmFile=document.getElementById('vrmFile');
-let current='high',hi=null,highLoading=false,low=null,vrmStage=null,vrmLoading=false,softwareFallback=false;
+let current='lite',hi=null,highLoading=false,low=null,vrmStage=null,vrmLoading=false,softwareFallback=false;
 const BG_THEMES={
  rehearsal:{light:'studio',bgA:'#2c303a',bgB:'#14161b',exp:1.08,floor:0x3a2e25,apron:0x1f1915,wall:0x221d19,slatA:0x5c4432,slatB:0x3f3024,showWall:true},
  white:{light:'studio',bgA:'#f4f3ef',bgB:'#d9d7d0',exp:1.05,floor:0xe7e5df,apron:0xd0cec6,wall:0xf0eee8,slatA:0xe4e1d9,slatB:0xebe9e2,showWall:false},
@@ -1392,7 +1392,7 @@ async function switchToLite(msg){
  current='lite';
  hc.classList.add('hidden');
  canvas.classList.remove('hidden');
- quality.textContent='실사 모델';
+ quality.textContent='실사 모델 (사람형)';
  if(msg)window.riffError(msg);
  // Use VRM (@pixiv/three-vrm) as Lite Mode when WebGL is available; fall back to procedural lowHuman if offline/error
  if(!softwareFallback&&!vrmStage){
@@ -1585,8 +1585,8 @@ if(playRecBtn){
  };
 }
 
-// Realistic 5-piece Korean band is the default on startup (auto-expands if MIDI needs more members)
-activateHigh();
+// VRM Lite 5-piece band is the default on startup; user can switch to Realistic Human Lab anytime!
+switchToLite();
 
 let last=performance.now();
 function frame(now){
