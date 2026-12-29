@@ -925,19 +925,87 @@ function lowHuman(T,set,id){
 }
 
 // -------------------- Camera Presets & Stepping --------------------
-function camGoal(mode,time,playing){
+// -------------------- Smart Concert-Director Auto Camera (Guitar/Drum/Keys Solo Detection) --------------------
+const camDir={
+ current:'wide',
+ label:'WIDE SHOT · 마우스로 회전·확대 가능',
+ hold:0,
+ rotIdx:0,
+ smooth:{}
+};
+
+function updateAutoCamera(s,dt){
+ if(!s.playing){
+  camDir.current='wide';camDir.hold=0;
+  return {role:'wide',tag:null};
+ }
+ // Smooth per-role energies over ~0.55s to detect real solos without jittery cuts
+ const k=1-Math.exp(-dt*2.4);
+ for(const id of roleIds){
+  const e=s.roles[id]?.energy||0;
+  camDir.smooth[id]=(camDir.smooth[id]??0)+(e-(camDir.smooth[id]??0))*k;
+ }
+ const vE=camDir.smooth.vocal||0;
+ const gE=camDir.smooth.guitar||0;
+ const g2E=camDir.smooth.guitar2||0;
+ const dE=camDir.smooth.drums||0;
+ const kE=camDir.smooth.keys||0;
+ const gNotes=s.roles.guitar?.notes||[];
+ const gHighSolo=gNotes.some(n=>n.n>=67)&&gE>.38;
+
+ // Detect instrument solos / featured moments
+ let soloRole=null,soloTag=null;
+ // 1. Electric Guitar Solo (high lead notes OR guitar dominating while vocal rests)
+ if((gHighSolo&&vE<.22)||(gE>.34&&vE<.14&&gE>=dE*.95&&gE>=kE*.95)){
+  soloRole='guitar';soloTag='GUITAR SOLO';
+ }else if(g2E>.38&&vE<.14&&g2E>gE){
+  soloRole='guitar2';soloTag='GUITAR SOLO';
+ }
+ // 2. Drum Solo / Drum Break (drums dominating while vocal & guitar rest)
+ else if(dE>.38&&vE<.14&&dE>gE+.10&&dE>kE+.10){
+  soloRole='drums';soloTag='DRUM SOLO';
+ }
+ // 3. Keyboard / Synth Solo or Intro (keys active while vocal, guitar & drums rest)
+ else if(kE>.22&&vE<.12&&gE<.16&&dE<.16){
+  soloRole='keys';soloTag='KEYS SOLO';
+ }
+
+ camDir.hold+=dt;
+ if(soloRole){
+  if(camDir.current!==soloRole&&camDir.hold>=2.2){
+   camDir.current=soloRole;camDir.hold=0;
+  }
+  if(camDir.current===soloRole)return {role:soloRole,tag:soloTag};
+ }
+
+ // Standard broadcast rotation (~5.5s per shot), skipping completely silent members
+ if(camDir.hold>=5.5){
+  camDir.hold=0;
+  const active=roleIds.filter(id=>(camDir.smooth[id]||0)>.10);
+  const seq=['wide',...(active.length?active:roleIds).flatMap((id,i)=>i%2===1?[id,'wide']:[id])];
+  camDir.rotIdx=(camDir.rotIdx+1)%seq.length;
+  camDir.current=seq[camDir.rotIdx];
+ }
+ return {role:camDir.current,tag:null};
+}
+
+function camGoal(mode,s,dt){
  if(mode==='free')return orbitCameraGoal();
- const seq=['wide',...roleIds.flatMap((id,i)=>i%2===1?[id,'wide']:[id])];
- const r=mode==='auto'?(playing?seq[Math.floor(time/6)%seq.length]:'wide'):mode;
+ let r=mode,tag=null;
+ if(mode==='auto'){
+  const pick=updateAutoCamera(s,dt);
+  r=pick.role;tag=pick.tag;
+ }
  if(r==='wide'){
   const extra=Math.max(0,roleIds.length-5);
   return {p:[0,184+extra*6,Math.max(595+extra*35,(950+extra*45)/Math.max(1.05,vp.clientWidth/vp.clientHeight))],look:[0,108,-16],label:'WIDE SHOT · 마우스로 회전·확대 가능'};
  }
  const p=picks[r]||picks.vocal;
- const dx=r==='vocal'?20:r==='guitar'||r==='guitar2'||r==='brass'?-52:r==='bass'?-44:r==='drums'?-30:48;
- const dz=r==='vocal'||r==='brass'||r==='strings'?215:r==='keys'||r==='synth'?240:r==='drums'?250:260;
- const dy=r==='vocal'||r==='brass'||r==='strings'?24:r==='keys'||r==='synth'?58:52;
- return {p:[p[0]+dx,p[1]+dy,p[2]+dz],look:[p[0],p[1]+(r==='vocal'||r==='brass'||r==='strings'?10:6),p[2]],label:r.toUpperCase()+' CLOSE-UP'};
+ const isSolo=!!tag;
+ const dx=r==='vocal'?20:r==='guitar'||r==='guitar2'||r==='brass'?(isSolo?-42:-52):r==='bass'?-44:r==='drums'?(isSolo?-24:-30):48;
+ const dz=r==='vocal'||r==='brass'||r==='strings'?215:r==='keys'||r==='synth'?(isSolo?215:240):r==='drums'?(isSolo?215:250):(isSolo?210:260);
+ const dy=r==='vocal'||r==='brass'||r==='strings'?24:r==='keys'||r==='synth'?54:r==='drums'?48:46;
+ return {p:[p[0]+dx,p[1]+dy,p[2]+dz],look:[p[0],p[1]+(r==='vocal'||r==='brass'||r==='strings'?10:6),p[2]],label:tag?(tag+' · CLOSE-UP'):(r.toUpperCase()+' CLOSE-UP')};
 }
 
 function cameraStep(T,camera,goal,delta,immediate=false){
@@ -999,7 +1067,7 @@ function ensureLow(){
     const tar=updateAndGetTargets(T,set,id,d,s.time,s.beatPhase,dt,s.playing);
     humans[id].pose(tar,d,s.time);
    }
-   const g=camGoal(R.value,s.time,s.playing);badge.textContent=g.label;
+   const g=camGoal(R.value,s,dt);badge.textContent=g.label;
    cameraStep(T,camera,g,dt,R.value==='free');
    renderer.render(scene,camera);
   }
@@ -1123,7 +1191,7 @@ async function setupHi(){
 
  let lastPose=0;
  function draw(s,dt){
-  const goal=camGoal(R.value,s.time,s.playing);
+  const goal=camGoal(R.value,s,dt);
   badge.textContent=goal.label;
   cameraStep(T,stage.camera,goal,dt,R.value==='free');
 
@@ -1225,28 +1293,43 @@ async function setupHi(){
       if(P.l_uparm_rx!==undefined)p[P.l_uparm_rx]-=.12*midReg+.36*highReg;
       if(P.l_uparm_rz!==undefined)p[P.l_uparm_rz]+=.06*midReg+.16*highReg;
       if(P.l_elbow_bend!==undefined)p[P.l_elbow_bend]+=.18*midReg+.52*highReg+.10*Math.sin(s.time*2.2)*d.energy;
-     }else if(id==='guitar'||id==='guitar2'){
-      // Energetic rock guitarist: forward torso lean on heavy riffs, deep headbanging on beats, knee-bounce & solo lean-back!
-      const soloFeel=d.energy>.62&&highPitch>.38?1:0;
-      const heavyLean=soloFeel?-.16:(.14+.16*activeE);
+     }else if(id==='guitar'){
+      // Lead Guitarist: aggressive rock attitude — forward riff lunge, sharp headbanging, dramatic lean-back on high solos!
+      const soloFeel=d.energy>.58&&highPitch>.36?1:0;
+      const heavyLean=soloFeel?-.18:(.15+.16*activeE);
       const headBang=(.24+.12*bandE)*beatSin*activeE;
-      p[0]+=halfSin*(.65+.75*activeE);
-      p[1]-=(beatBounce*.48+kickP*.36)*activeE;
+      p[0]+=halfSin*(.65+.70*activeE);
+      p[1]-=(beatBounce*.46+kickP*.32)*activeE;
       p[P.spine_bend0]+=heavyLean+.10*beatSin*activeE;
-      p[P.spine_bend1]+=(soloFeel?-.08:.08)*activeE+.06*beatSin*activeE;
+      p[P.spine_bend1]+=(soloFeel?-.09:.08)*activeE+.06*beatSin*activeE;
       p[P.spine_lean0]+=halfSin*.15*activeE;
-      p[P.spine_twist1]+=(soloFeel?.24:-.14)*Math.sin(s.time*1.85+idx)*activeE;
+      p[P.spine_twist1]+=(soloFeel?.26:-.14)*Math.sin(s.time*1.85)*activeE;
       p[P.neck_bend]+=.14*beatSin*activeE+(soloFeel?-.08:.06)*activeE;
       p[P.head_bend]+=headBang+(d.hit||0)*.08;
+     }else if(id==='guitar2'){
+      // Rhythm Guitarist: distinct opposite-phase groove, upbeat shoulder strum bounce & casual lean
+      const altPhase=Math.sin(s.time*(s.bpm/60)*Math.PI+2.1);
+      const altBeat=Math.sin(beatRad+1.4);
+      p[0]+=altPhase*.48*activeE;
+      p[1]-=beatBounce*.30*activeE;
+      p[P.spine_bend0]+=.06*activeE+.05*altBeat*activeE;
+      p[P.spine_lean0]+=altPhase*.11*activeE;
+      p[P.spine_twist1]+=.16*Math.sin(s.time*1.25+2.0)*activeE;
+      p[P.head_bend]+=.13*altBeat*activeE;
+      if(P.head_lean!==undefined)p[P.head_lean]+=altPhase*.08*activeE;
      }else if(id==='bass'){
-      // Rock bassist: deep kick-locked knee bounce, forward pocket lean & strong rhythmic head-nodding!
-      p[0]+=halfSin*.68*activeE;
-      p[1]-=(kickP*.55+beatBounce*.38)*activeE;
-      p[P.spine_lean0]+=halfSin*.14*activeE;
-      p[P.spine_bend0]+=.12*activeE+.09*kickP+.07*beatSin*activeE;
-      p[P.spine_bend1]+=.06*activeE+.05*beatSin*activeE;
-      p[P.neck_bend]+=.12*beatSin*activeE;
-      p[P.head_bend]+=.22*beatSin*activeE+.10*kickP;
+      // Bassist: laid-back, tall, deep-pocket cool groove — OPPOSITE phase & half-speed sway from guitarist (never mirrored!)
+      const slowGroove=Math.sin(s.time*(s.bpm/120)*Math.PI+1.9);
+      const pocketKick=Math.max(kickP,Math.pow(Math.max(0,-beatSin),2)*activeE*.7);
+      p[0]+=-slowGroove*.55*activeE;
+      p[1]-=pocketKick*.52*activeE;
+      // Stands tall / slightly leaned back cool posture (contrasts guitarist's forward hunch!)
+      p[P.spine_bend0]+=-.05*activeE+.06*pocketKick;
+      p[P.spine_lean0]+=-slowGroove*.13*activeE;
+      p[P.spine_twist1]+=.15*Math.sin(s.time*.9+1.5)*activeE;
+      p[P.neck_bend]+=.05*pocketKick;
+      p[P.head_bend]+=.12*pocketKick;
+      if(P.head_lean!==undefined)p[P.head_lean]+=-slowGroove*.10*activeE;
      }else if(id==='keys'||id==='synth'){
       // Expressive virtuoso keyboardist: wide musical body sway across octaves, head-groove & shoulder bounce!
       const regLean=clamp((perf[id].rx+perf[id].lx)/100,-.6,.6);
