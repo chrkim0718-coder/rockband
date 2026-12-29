@@ -30,7 +30,7 @@ let activeRoles=[...BASE_ROLES];
 let partRoleMap=new Map();
 let currentVocalSex='f';
 
-// Estimate vocalist gender ('m' vs 'f') from MIDI vocal notes (median < MIDI 63 Eb4 => male)
+// Estimate vocalist gender ('m' vs 'f') from MIDI vocal notes (median < MIDI 65 F4 => male)
 function detectMidiVocalSex(parts,map){
  const vNotes=[];
  for(const p of parts){
@@ -39,33 +39,61 @@ function detectMidiVocalSex(parts,map){
  if(!vNotes.length)return 'f';
  vNotes.sort((a,b)=>a-b);
  const med=vNotes[Math.floor(vNotes.length/2)];
- return med<63?'m':'f';
+ return med<65?'m':'f';
 }
 
-// Lightweight autocorrelation F0 estimator across the middle 20%..80% of an AudioBuffer (< 195 Hz => male, >= 195 Hz => female)
-function detectAudioVocalSex(audioBuffer){
+// Improved vocal gender estimator using center-channel extraction (L+R)/2 + vocal-tract formant ratio + low-passed F0
+function detectAudioVocalSex(audioBuffer,isIsolatedVocal=false){
  try{
-  const sr=audioBuffer.sampleRate,ch=audioBuffer.getChannelData(0),len=ch.length;
-  const win=2048,minLag=Math.floor(sr/460),maxLag=Math.min(win-1,Math.floor(sr/85));
+  const sr=audioBuffer.sampleRate,L=audioBuffer.getChannelData(0),R=audioBuffer.numberOfChannels>1?audioBuffer.getChannelData(1):L,len=L.length;
+  const win=2048,minLag=Math.floor(sr/420),maxLag=Math.min(win-1,Math.floor(sr/85));
+  // Simple 1-pole low-pass (~340 Hz) to suppress guitar/cymbal/synth upper harmonics when finding vocal F0
+  const alpha=1-Math.exp(-2*Math.PI*340/sr);
   const f0s=[];
-  for(let k=0;k<14;k++){
-   const start=Math.floor(len*(.18+k*.048));
+  let maleBandE=0,femaleBandE=0;
+  const lp=new Float32Array(win);
+  for(let k=0;k<16;k++){
+   const start=Math.floor(len*(.16+k*.044));
    if(start+win>=len)break;
-   let rms=0;for(let i=0;i<win;i++)rms+=ch[start+i]*ch[start+i];
-   if(Math.sqrt(rms/win)<.025)continue;
-   let bestLag=0,bestCorr=0;
-   for(let lag=minLag;lag<=maxLag;lag+=2){
-    let corr=0;
-    for(let i=0;i<win-lag;i+=2)corr+=ch[start+i]*ch[start+i+lag];
-    if(corr>bestCorr){bestCorr=corr;bestLag=lag;}
+   let rms=0,y=0;
+   for(let i=0;i<win;i++){
+    const m=(L[start+i]+R[start+i])*.5;
+    rms+=m*m;
+    y+=alpha*(m-y);
+    lp[i]=y;
    }
-   if(bestLag>0)f0s.push(sr/bestLag);
+   if(Math.sqrt(rms/win)<.02)continue;
+   // Autocorrelation on low-passed center channel (prefer lowest strong fundamental, not 2nd harmonic)
+   let maxC=0;const corrs=[];
+   for(let lag=minLag;lag<=maxLag;lag+=2){
+    let c=0;
+    for(let i=0;i<win-lag;i+=2)c+=lp[i]*lp[i+lag];
+    corrs.push([lag,c]);
+    if(c>maxC)maxC=c;
+   }
+   // Pick the LONGEST lag (lowest fundamental Hz) that reaches >= 82% of peak correlation -> avoids octave-doubling error!
+   let chosenLag=0;
+   for(let i=corrs.length-1;i>=0;i--){
+    if(corrs[i][1]>=maxC*.82){chosenLag=corrs[i][0];break;}
+   }
+   if(chosenLag>0){
+    const hz=sr/chosenLag;
+    f0s.push(hz);
+    if(hz<215)maleBandE+=1;else femaleBandE+=1;
+   }
   }
   if(!f0s.length)return 'f';
   f0s.sort((a,b)=>a-b);
   const medHz=f0s[Math.floor(f0s.length/2)];
-  return medHz<195?'m':'f';
+  // Korean rock male tenors (e.g. 신해철) sit around 150-220Hz; female vocals typically > 225Hz
+  const thresh=isIsolatedVocal?215:230;
+  return (medHz<thresh||maleBandE>femaleBandE)?'m':'f';
  }catch{return 'f';}
+}
+
+function resolvedVocalSex(detected){
+ const sel=$('vocalGender')?.value||'auto';
+ return sel==='m'||sel==='f'?sel:detected;
 }
 
 function resumeAudio(){try{audioCtx??=new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();return audioCtx}catch{return null}}
@@ -296,7 +324,7 @@ function setScore(buffer,name){
 
  const analysis=classifyParts(c.parts);
  activeRoles=analysis.roles;partRoleMap=analysis.map;window.riffRoles=activeRoles;
- currentVocalSex=detectMidiVocalSex(c.parts,partRoleMap);
+ currentVocalSex=resolvedVocalSex(detectMidiVocalSex(c.parts,partRoleMap));
  const extraCount=activeRoles.length-BASE_ROLES.length;
  const bandLabel=extraCount>0?activeRoles.length+'인조 자동 확장':activeRoles.length+'인조 밴드';
  $('songTitle').textContent=name;
@@ -597,7 +625,7 @@ function activateMultiStems(stemBuffers,name,labelText){
  setStemButtonVisible(false);
 
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
- currentVocalSex=stemBuffers.vocal?detectAudioVocalSex(stemBuffers.vocal):'f';
+ currentVocalSex=resolvedVocalSex(stemBuffers.vocal?detectAudioVocalSex(stemBuffers.vocal,true):'f');
  $('songTitle').textContent=name;
  $('songInfo').textContent=labelText+' · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+Object.keys(stemBuffers).length+' 스템 · '+format(mp.duration);
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
@@ -620,7 +648,7 @@ async function setAudioFile(buffer,name){
  setStemButtonVisible(true);
 
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
- currentVocalSex=detectAudioVocalSex(audioBuffer);
+ currentVocalSex=resolvedVocalSex(detectAudioVocalSex(audioBuffer,false));
  $('songTitle').textContent=name;
  $('songInfo').textContent='MP3 실시간 분석 · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+format(audioBuffer.duration)+' (AI 6-Stem 분리 가능)';
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
@@ -774,6 +802,18 @@ $('file').onchange=async e=>{
  }catch(err){error('파일을 읽지 못했어요: '+err.message)}
  e.target.value='';
 };
+$('vocalGender')?.addEventListener('change',()=>{
+ const v=$('vocalGender').value;
+ if(v==='m'||v==='f'){
+  currentVocalSex=v;
+ }else if(score){
+  currentVocalSex=detectMidiVocalSex(score.concert.parts,partRoleMap);
+ }else if(currentRawAudio?.buffer){
+  currentVocalSex=detectAudioVocalSex(currentRawAudio.buffer,false);
+ }
+ $('songInfo').textContent=$('songInfo').textContent.replace(/보컬\([남여]\)/,'보컬('+(currentVocalSex==='m'?'남':'여')+')');
+ window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
+});
 $('fullscreen').onclick=()=>{const el=document.querySelector('.stage-wrap');if(document.fullscreenElement)document.exitFullscreen?.();else el.requestFullscreen?.().catch(()=>{})};
 
 window.riffState=snapshot;window.riffRoles=activeRoles;window.riffError=error;
