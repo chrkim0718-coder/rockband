@@ -3,9 +3,25 @@
 const THREE_URL='https://esm.sh/three@0.175.0';
 const GLTF_URL='https://esm.sh/three@0.175.0/examples/jsm/loaders/GLTFLoader.js';
 const VRM_URL='https://esm.sh/@pixiv/three-vrm@3.4.2?deps=three@0.175.0';
-const DEFAULT_VRM_URL='https://cdn.jsdelivr.net/gh/kaazu/vrm-piano@main/models/VRM1_Constraint_Twist_Sample.vrm';
+const VROID_BASE='https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/vroid/';
+const FALLBACK_VRM_URL='https://cdn.jsdelivr.net/gh/kaazu/vrm-piano@main/models/VRM1_Constraint_Twist_Sample.vrm';
 
-let depsPromise=null,defaultVrmBytesPromise=null;
+// Distinct open-source CC0 / VRM-Public-License-1.0 avatars per band member
+const ROLE_VRM_URLS={
+ vocal:VROID_BASE+'stable/AvatarSample_A.vrm',
+ vocal_m:VROID_BASE+'stable/AvatarSample_B.vrm',
+ guitar:VROID_BASE+'masc_vroid.vrm',
+ bass:VROID_BASE+'stable/AvatarSample_B.vrm',
+ drums:VROID_BASE+'stable/AvatarSample_C.vrm',
+ keys:VROID_BASE+'fem_vroid.vrm',
+ guitar2:FALLBACK_VRM_URL,
+ brass:VROID_BASE+'masc_vroid.vrm',
+ strings:VROID_BASE+'fem_vroid.vrm',
+ synth:FALLBACK_VRM_URL
+};
+
+let depsPromise=null;
+const vrmUrlCache=new Map();
 
 async function loadDeps(){
  if(!depsPromise){
@@ -14,27 +30,31 @@ async function loadDeps(){
  return depsPromise;
 }
 
-async function fetchDefaultVrmBytes(onStatus){
- if(defaultVrmBytesPromise)return defaultVrmBytesPromise;
- defaultVrmBytesPromise=(async()=>{
-  const cacheName='rockband-vrm-models-v1';
+async function fetchVrmBytes(url,label,onStatus){
+ if(vrmUrlCache.has(url))return vrmUrlCache.get(url);
+ const p=(async()=>{
+  const cacheName='rockband-vrm-models-v2';
   if('caches' in window){
    try{
     const cache=await caches.open(cacheName);
-    const hit=await cache.match(DEFAULT_VRM_URL);
+    const hit=await cache.match(url);
     if(hit)return await hit.arrayBuffer();
    }catch{}
   }
-  onStatus?.('기본 VRM 아바타 다운로드 중 (최초 1회 · 10MB)…');
-  const r=await fetch(DEFAULT_VRM_URL);
+  onStatus?.('오픈 VRM 아바타 받는 중 · '+label+' (최초 1회 캐시)…');
+  let r=await fetch(url);
+  if(!r.ok&&url!==FALLBACK_VRM_URL){
+   r=await fetch(FALLBACK_VRM_URL);
+  }
   if(!r.ok)throw new Error('VRM 다운로드 실패: HTTP '+r.status);
   const buf=await r.arrayBuffer();
   if('caches' in window){
-   try{(await caches.open(cacheName)).put(DEFAULT_VRM_URL,new Response(buf.slice(0)));}catch{}
+   try{(await caches.open(cacheName)).put(url,new Response(buf.slice(0)));}catch{}
   }
   return buf;
- })().catch(e=>{defaultVrmBytesPromise=null;throw e;});
- return defaultVrmBytesPromise;
+ })().catch(e=>{vrmUrlCache.delete(url);throw e;});
+ vrmUrlCache.set(url,p);
+ return p;
 }
 
 // Analytical 2-bone world-space arm IK for VRM humanoid normalized bones
@@ -164,15 +184,9 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   vrm.scene.position.set(loc[0],0,loc[2]);
   vrm.scene.rotation.y=st.yaw;
 
-  const tintHex=VRM_TINTS[cfgKey]||VRM_TINTS[roleId]||0xffffff;
-  const tintCol=new THREE.Color(tintHex);
   vrm.scene.traverse(o=>{
    if(!o.isMesh)return;
    o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
-   if(tintHex!==0xffffff&&!customVrmBuffers[roleId]&&o.material){
-    const mats=Array.isArray(o.material)?o.material:[o.material];
-    for(const m of mats){if(m.color)m.color.multiply(tintCol);}
-   }
   });
 
   scene.add(vrm.scene);
@@ -182,8 +196,9 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
  async function spawnVrmMember(id,idx,total,cfgKey=id){
   const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
   if(members[storeKey])return members[storeKey];
+  const url=ROLE_VRM_URLS[cfgKey]||ROLE_VRM_URLS[id]||FALLBACK_VRM_URL;
   onStatus?.('VRM 라이트 밴드 준비 중 · '+idx+'/'+total);
-  const buf=(customVrmBuffers[id]||await fetchDefaultVrmBytes(onStatus)).slice(0);
+  const buf=(customVrmBuffers[id]||await fetchVrmBytes(url,idx+'/'+total,onStatus)).slice(0);
   const entry=await loadVrmFromBuffer(buf,id,cfgKey);
   members[storeKey]=entry;
   if(id==='vocal')members.vocal=entry;
