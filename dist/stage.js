@@ -902,7 +902,7 @@ function ensureLow(){
 
 // -------------------- Realistic Human Lab Renderer Setup (Default) --------------------
 async function setupHi(){
- const {Stage,THREE:T}=await import('./human/js/gfx.js'),{Human}=await import('./human/js/human.js'),{HumanLab}=await import('./human/js/api.js'),{Measures,DEFAULT,setSex}=await import('./human/js/recipe.js');
+ const {Stage,THREE:T}=await import('./human/js/gfx.js'),{Human}=await import('./human/js/human.js'),{HumanLab}=await import('./human/js/api.js'),{Measures,DEFAULT,setSex}=await import('./human/js/recipe.js'),{expand:expandFace}=await import('./human/js/face.js');
  const stage=new Stage(hc,{webgl:true});
  await stage.init();
  stage.light('studio');
@@ -1026,7 +1026,15 @@ async function setupHi(){
     ];
 
     if(id==='vocal'){
-     h.face.talk=s.playing?Math.min(1.25,d.energy*1.3+(d.hit||0)*.28):0;
+     if(s.playing&&d.mouth){
+      // Human Studio acoustic formant lip-sync (A/E/I/O/U/S/P vowel & consonant shapes)
+      h.face.talk=0;
+      const ex=expandFace(d.mouth);
+      for(let i=0;i<72;i++)h.face.extra[i]=lerp(h.face.extra[i],ex[i],.45);
+     }else{
+      for(let i=0;i<72;i++)h.face.extra[i]*=.8;
+      h.face.talk=s.playing?Math.min(1.25,d.energy*1.3+(d.hit||0)*.28):0;
+     }
     }
 
     h.motion.pre=(p)=>{
