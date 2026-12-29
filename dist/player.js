@@ -340,13 +340,13 @@ function setScore(buffer,name){
  error('');updateUI();
 }
 
-// -------------------- Single MP3 / Audio Real-Time Band Analyzer --------------------
+// -------------------- Single MP3 / Audio Real-Time Band Analyzer (with Mid/Side Vocal vs Stereo Instrument Separation) --------------------
 function createAudioBandPlayer(audioBuffer){
- let offset=0,startedAt=0,rate=1,playing=false,finished=false,source=null,gain=null,analyser=null;
+ let offset=0,startedAt=0,rate=1,playing=false,finished=false,source=null,gain=null,analyser=null,sideAnalyser=null;
  const dur=audioBuffer.duration,fftSize=2048;
- let freqData=null,floatData=null,prevBins=null;
- const recentDrums=[],formant=createFormantListener(),chromaDet=createChromaDetector();
- let estBpm=118,lastKickAt=-1,beatAcc=0,lastSampleAt=0;
+ let freqData=null,sideData=null,floatData=null,prevBins=null;
+ const recentDrums=[],formant=createFormantListener();
+ let estBpm=118,lastKickAt=-1,beatAcc=0,lastSampleAt=0,vocSmooth=0;
 
  function stopNode(){if(source){try{source.onended=null;source.stop();source.disconnect();}catch{}source=null;}}
  function state(){
@@ -363,8 +363,13 @@ function createAudioBandPlayer(audioBuffer){
    gain=ctx.createGain();gain.gain.value=volume;
    analyser=ctx.createAnalyser();analyser.fftSize=fftSize;analyser.smoothingTimeConstant=.72;
    gain.connect(analyser).connect(ctx.destination);
+   // Side-channel (L - R) analyser to distinguish centered Vocals from wide stereo Synths/Guitars!
+   const split=ctx.createChannelSplitter(2),inv=ctx.createGain();inv.gain.value=-1;
+   sideAnalyser=ctx.createAnalyser();sideAnalyser.fftSize=fftSize;sideAnalyser.smoothingTimeConstant=.72;
+   gain.connect(split);split.connect(sideAnalyser,0);split.connect(inv,1);inv.connect(sideAnalyser);
    const rec=getRecordDest();if(rec)gain.connect(rec);
    freqData=new Uint8Array(analyser.frequencyBinCount);
+   sideData=new Uint8Array(sideAnalyser.frequencyBinCount);
    floatData=new Float32Array(analyser.frequencyBinCount);
    prevBins=new Float32Array(analyser.frequencyBinCount);
   }
@@ -375,7 +380,7 @@ function createAudioBandPlayer(audioBuffer){
  function pause(){offset=state().time;playing=false;stopNode();}
  function seek(t){const was=playing;pause();offset=Math.max(0,Math.min(dur,t));finished=false;if(was)play();}
  function setRate(r){const was=playing;pause();rate=r;if(was)play();}
- function dispose(){pause();try{gain?.disconnect();analyser?.disconnect();}catch{}}
+ function dispose(){pause();try{gain?.disconnect();analyser?.disconnect();sideAnalyser?.disconnect();}catch{}}
 
  function analyzeRoles(t){
   const roles={};
@@ -383,27 +388,31 @@ function createAudioBandPlayer(audioBuffer){
   if(!playing||!analyser||!freqData)return {roles,bpm:estBpm,beatPhase:(t*estBpm/60)%1};
 
   analyser.getByteFrequencyData(freqData);
+  sideAnalyser?.getByteFrequencyData(sideData);
   analyser.getFloatFrequencyData(floatData);
   const sr=audioCtx.sampleRate,binHz=sr/fftSize;
   const dt=Math.max(.008,Math.min(.1,t-lastSampleAt));lastSampleAt=t;
 
-  const band=(lo,hi)=>{
-   const a=Math.max(1,Math.floor(lo/binHz)),b=Math.min(freqData.length-1,Math.ceil(hi/binHz));
+  const band=(arr,lo,hi,withFlux=false)=>{
+   const a=Math.max(1,Math.floor(lo/binHz)),b=Math.min(arr.length-1,Math.ceil(hi/binHz));
    let sum=0,flux=0,peakVal=0,peakBin=a;
-   for(let i=a;i<=b;i++){const v=freqData[i]/255;sum+=v;if(v>peakVal){peakVal=v;peakBin=i;}const d=v-prevBins[i];if(d>0)flux+=d;}
+   for(let i=a;i<=b;i++){const v=arr[i]/255;sum+=v;if(v>peakVal){peakVal=v;peakBin=i;}if(withFlux){const d=v-prevBins[i];if(d>0)flux+=d;}}
    return {avg:sum/Math.max(1,b-a+1),flux:flux/Math.max(1,b-a+1),peakVal,peakHz:peakBin*binHz};
   };
-  const sub=band(35,115),bassB=band(55,230),snareB=band(170,380),gtrB=band(260,2400),vocB=band(320,2800),keyB=band(220,3800),hiB=band(6000,13500);
+  const sub=band(freqData,35,115,true),bassB=band(freqData,50,180,true),snareB=band(freqData,180,380,true);
+  const gtrB=band(freqData,260,1800,true),vocMid=band(freqData,340,2600,true),vocSide=band(sideData,340,2600,false);
+  const keyB=band(freqData,240,4200,true),hiB=band(freqData,6500,13500,true);
   for(let i=0;i<freqData.length;i++)prevBins[i]=freqData[i]/255;
   const hzToMidi=(hz,lo,hi)=>hz>20?Math.max(lo,Math.min(hi,Math.round(69+12*Math.log2(hz/440)))):Math.round((lo+hi)/2);
 
-  if(sub.flux>.045&&sub.avg>.28){
+  // 1. Drums: STRICT percussive transient gate only (silent during synth/guitar intros!)
+  if(sub.flux>.062&&sub.avg>.34){
    recentDrums.push({n:36,time:t,duration:.14,velocity:115});
    if(lastKickAt>0&&t-lastKickAt>.26&&t-lastKickAt<1.1){const inst=60/(t-lastKickAt);if(inst>=65&&inst<=185)estBpm=estBpm*.88+inst*.12;}
    lastKickAt=t;
   }
-  if(snareB.flux>.042&&snareB.avg>.22)recentDrums.push({n:38,time:t,duration:.15,velocity:110});
-  if(hiB.flux>.032&&hiB.avg>.10)recentDrums.push({n:hiB.avg>.32?49:hiB.flux>.07?46:42,time:t,duration:.12,velocity:95});
+  if(snareB.flux>.058&&snareB.avg>.28)recentDrums.push({n:38,time:t,duration:.15,velocity:110});
+  if(hiB.flux>.045&&hiB.avg>.15)recentDrums.push({n:hiB.avg>.34?49:hiB.flux>.08?46:42,time:t,duration:.12,velocity:95});
   while(recentDrums.length&&t-recentDrums[0].time>.24)recentDrums.shift();
   for(const ev of recentDrums){
    const age=t-ev.time,hit=Math.max(0,1-age/.22);
@@ -411,28 +420,38 @@ function createAudioBandPlayer(audioBuffer){
    roles.drums.energy=Math.max(roles.drums.energy,hit);roles.drums.note=ev;roles.drums.hit=Math.max(roles.drums.hit,hit);
   }
 
-  const bNote=hzToMidi(bassB.peakHz,28,55),bE=Math.min(1,bassB.avg*1.35);
-  if(bE>.14){const ev={n:bNote,time:t,duration:.2,velocity:100,age:0,hit:Math.min(1,bassB.flux*8+.25)};roles.bass.notes.push(ev);roles.bass.note=ev;roles.bass.hit=ev.hit;roles.bass.energy=bE;}
+  // 2. Bass: requires clear low-end energy (doesn't trigger on light high synth intros)
+  const bNote=hzToMidi(bassB.peakHz,28,55),bE=bassB.avg>.28?Math.min(1,(bassB.avg-.22)*1.6):0;
+  if(bE>.08){const ev={n:bNote,time:t,duration:.2,velocity:100,age:0,hit:Math.min(1,bassB.flux*8+.2)};roles.bass.notes.push(ev);roles.bass.note=ev;roles.bass.hit=ev.hit;roles.bass.energy=bE;}
 
-  // 12-semitone Chroma real chord detection for MP3!
+  // 3. 12-semitone Chroma chord detection
   const chord=chromaDet.fromSpectrum(freqData,binHz,dt,82,2200);
-  const gE=Math.min(1,gtrB.avg*1.55);
-  if(gE>.12){
-   const hit=Math.min(1,gtrB.flux*10+.25);
+
+  // 4. Electric Guitar: active when mid-range has guitar crunch/density (higher threshold so clean solo keys don't trigger guitar)
+  const gE=(gtrB.avg>.26&&gtrB.flux>.014)||gtrB.avg>.36?Math.min(1,(gtrB.avg-.20)*1.7):0;
+  if(gE>.08){
+   const hit=Math.min(1,gtrB.flux*10+.22);
    const notesToPlay=chord?chord.notes:[hzToMidi(gtrB.peakHz,40,76)];
    for(const p of notesToPlay)roles.guitar.notes.push({n:p,time:t,duration:.22,velocity:100,age:0,hit});
    roles.guitar.note=roles.guitar.notes[0];roles.guitar.hit=hit;roles.guitar.energy=gE;
    if(chord)roles.guitar.chord=chord;
   }
 
-  // Human Studio formant lip-sync on vocal band
-  const fm=formant(floatData,binHz,dt);
-  const vNote=hzToMidi(vocB.peakHz,55,81),vE=Math.max(fm.level,Math.min(1,Math.max(0,(vocB.avg-.08)*1.6)));
-  roles.vocal.mouth=fm.expr;
-  if(vE>.08){const ev={n:vNote,time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vocB.flux*9+.2)};roles.vocal.notes.push(ev);roles.vocal.note=ev;roles.vocal.hit=ev.hit;roles.vocal.energy=vE;}
+  // 5. Vocal: requires strong CENTERED vocal dominance (Mid > Side) + formant presence so wide stereo synth intros stay silent!
+  const centerRatio=vocMid.avg/(vocSide.avg+.04);
+  const vocRaw=(vocMid.avg>.26&&centerRatio>1.35)?Math.min(1,(vocMid.avg-.22)*2.1):0;
+  vocSmooth+=(vocRaw-vocSmooth)*(1-Math.exp(-dt*12));
+  if(vocSmooth>.12){
+   const fm=formant(floatData,binHz,dt);
+   roles.vocal.mouth=fm.expr;
+   const vNote=hzToMidi(vocMid.peakHz,55,81);
+   const ev={n:vNote,time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vocMid.flux*9+.2)};
+   roles.vocal.notes.push(ev);roles.vocal.note=ev;roles.vocal.hit=ev.hit;roles.vocal.energy=vocSmooth;
+  }
 
-  const kE=Math.min(1,keyB.avg*1.5);
-  if(kE>.12){
+  // 6. Keyboards / Synth
+  const kE=keyB.avg>.15?Math.min(1,(keyB.avg-.12)*1.7):0;
+  if(kE>.08){
    const hit=Math.min(1,keyB.flux*9+.2);
    const kNotes=chord?[48+chord.root,60+chord.root,60+chord.root+(chord.quality==='min'?3:4),67+chord.root]:[hzToMidi(keyB.peakHz,48,79)];
    for(const p of kNotes)roles.keys.notes.push({n:Math.min(92,p),time:t,duration:.22,velocity:94,age:0,hit});
@@ -542,15 +561,17 @@ function createMultiStemPlayer(stemBuffers){
    if(k==='vocal')n.analyser.getFloatFrequencyData(n.f32);
   }
 
-  // 1. Isolated VOCAL stem -> exact Human Studio formant lip-sync (zero bleed!)
+  // 1. Isolated VOCAL stem -> exact Human Studio formant lip-sync ONLY when actually singing!
   if(nodes.vocal){
    const n=nodes.vocal,vb=readBand(n,220,3400);
-   const fm=formant(n.f32,binHz,dt);
-   roles.vocal.mouth=fm.expr;
-   const vE=Math.max(fm.level,Math.min(1,vb.avg*2.2));
-   if(vE>.06){
-    const ev={n:hzToMidi(vb.peakHz,54,84),time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vb.flux*10+.2)};
-    roles.vocal.notes.push(ev);roles.vocal.note=ev;roles.vocal.hit=ev.hit;roles.vocal.energy=vE;
+   if(vb.avg>.065){
+    const fm=formant(n.f32,binHz,dt);
+    const vE=Math.max(fm.level,Math.min(1,(vb.avg-.05)*2.5));
+    if(vE>.10){
+     roles.vocal.mouth=fm.expr;
+     const ev={n:hzToMidi(vb.peakHz,54,84),time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vb.flux*10+.2)};
+     roles.vocal.notes.push(ev);roles.vocal.note=ev;roles.vocal.hit=ev.hit;roles.vocal.energy=vE;
+    }
    }
   }
 

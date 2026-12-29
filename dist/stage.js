@@ -664,9 +664,9 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   st.fret=lerp(st.fret,targetFret,k);
   st.str=lerp(st.str,v.str,k);
 
-  // Subtle dynamic rock-tilt on the guitar/bass itself when rocking out
+  // Subtle dynamic rock-tilt ONLY when this guitar/bass is actually playing
   const baseZ=id==='bass'?.46:.40;
-  const rockTilt=playing?Math.sin(beat*Math.PI*2)*.035*Math.max(energy,.25):0;
+  const rockTilt=playing&&energy>.10?Math.sin(beat*Math.PI*2)*.035*energy:0;
   inst.g.rotation.z=baseZ+rockTilt;
   inst.g.updateMatrixWorld(true);
 
@@ -753,9 +753,10 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   }
   const hk=1-Math.exp(-dt*18);
   let lSpan=0,rSpan=0,lHit=0,rHit=0;
-  // Expressive arpeggio/octave sweep motion during active playing!
-  const arpSweep=playing?Math.sin(t*7.5)*5.5*energy:0;
-  const beatLift=playing?Math.max(0,Math.sin(beat*Math.PI*2))*3.8*Math.max(energy,.25):0;
+  // Expressive arpeggio/octave sweep ONLY when keys are actually playing!
+  const keysActive=playing&&energy>.10&&valid.length>0;
+  const arpSweep=keysActive?Math.sin(t*7.5)*5.5*energy:0;
+  const beatLift=keysActive?Math.max(0,Math.sin(beat*Math.PI*2))*3.8*energy:0;
 
   if(leftNotes.length){
    const lx=leftNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/leftNotes.length;
@@ -1146,7 +1147,11 @@ async function setupHi(){
     const h=humans[id];if(!h||!frameTargets[id])continue;
     const d=s.roles[id]||{energy:0,note:null,hit:0,notes:[],recent:[]},q=frameTargets[id];
     const idx=roleIds.indexOf(id),st=stances[id]||{yaw:0};
-    const activeE=s.playing?Math.max(d.energy,bandE*.45,.16):0;
+    // Strict per-instrument activity: silent members stay calm & poised, ONLY active instruments rock out!
+    const playE=s.playing?d.energy:0;
+    const isPlayingPart=playE>.10;
+    const activeE=isPlayingPart?playE:0;
+    const idleNod=s.playing&&!isPlayingPart?Math.min(.04,bandE*.05)*beatSin:0;
     const highPitch=d.notes?.length?clamp((d.notes[0].n-62)/18,0,1):0;
 
     h.motion.reach.l=q.l?{pos:q.l,hand:q.lh,palm:q.lPalm,at:.55,w:1,rate:24}:null;
@@ -1156,36 +1161,42 @@ async function setupHi(){
     h.motion.look=[
      id==='keys'||id==='synth'?(lookCrowd?locations[id][0]-45:q.r[0]):
      id==='guitar'||id==='guitar2'||id==='bass'?(lookCrowd?locations[id][0]+35:q.l[0]):
-     locations[id][0]+Math.sin(st.yaw)*90+(s.playing?24*Math.sin(s.time*.9+idx):0),
-     id==='vocal'?140+highPitch*10:id==='keys'||id==='synth'?(lookCrowd?130:96):124,
+     locations[id][0]+Math.sin(st.yaw)*90+(s.playing?20*Math.sin(s.time*.9+idx):0),
+     id==='vocal'?140+(isPlayingPart?highPitch*10:0):id==='keys'||id==='synth'?(lookCrowd?130:96):124,
      locations[id][2]+Math.cos(st.yaw)*110
     ];
 
     if(id==='vocal'){
-     if(s.playing&&d.mouth){
-      // Human Studio acoustic formant lip-sync (A/E/I/O/U/S/P vowel & consonant shapes)
+     // Strictly ONLY sing / open mouth when vocal energy is actually present!
+     if(s.playing&&playE>.12&&d.mouth){
       h.face.talk=0;
       const ex=expandFace(d.mouth);
       for(let i=0;i<72;i++)h.face.extra[i]=lerp(h.face.extra[i],ex[i],.45);
+     }else if(s.playing&&playE>.14){
+      for(let i=0;i<72;i++)h.face.extra[i]*=.75;
+      h.face.talk=Math.min(1.25,playE*1.3+(d.hit||0)*.25);
      }else{
-      for(let i=0;i<72;i++)h.face.extra[i]*=.8;
-      h.face.talk=s.playing?Math.min(1.25,d.energy*1.3+(d.hit||0)*.28):0;
+      for(let i=0;i<72;i++)h.face.extra[i]*=.7;
+      h.face.talk=0;
      }
     }
 
     h.motion.pre=(p)=>{
      const P=h.rig.P;
      if(id==='vocal'){
-      // Keep left arm naturally relaxed & clear of torso even in standby
       if(P.l_uparm_rz!==undefined)p[P.l_uparm_rz]+=.16;
       if(P.l_elbow_bend!==undefined)p[P.l_elbow_bend]+=.22;
       if(P.r_uparm_rz!==undefined)p[P.r_uparm_rz]+=.10;
      }else if(id==='drums'){
-      // Keep drummer's elbows naturally open outward (never pinned to ribs)
       if(P.l_uparm_rz!==undefined)p[P.l_uparm_rz]+=.16;
       if(P.r_uparm_rz!==undefined)p[P.r_uparm_rz]+=.16;
      }
      if(!s.playing)return;
+     // Silent member: stay calm & poised, only a tiny subtle listening head-nod
+     if(!isPlayingPart){
+      p[P.head_bend]+=idleNod;
+      return;
+     }
 
      if(id==='vocal'){
       // Pitch-reactive live vocalist body language (Low: intimate lean-in, Mid: soulful groove, High: passionate belting!)
