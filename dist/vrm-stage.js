@@ -447,11 +447,27 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   if(missing.length){
    spawning=true;
    try{
-    for(let i=0;i<missing.length;i++){
-     const id=missing[i];
+    let fetchedCount=0;
+    const total=missing.length;
+    onStatus?.(VRM_L('VRM 아바타 불러오는 중 · 0/','Loading VRM avatars · 0/')+total,24);
+    const prefetched=await Promise.all(missing.map(async id=>{
      set.ensureInstrument(id);
      const cfgKey=id==='vocal'?(vocalSex==='m'?'vocal_m':'vocal'):id;
-     await spawnVrmMember(id,i+1,missing.length,cfgKey);
+     const url=ROLE_VRM_URLS[cfgKey]||ROLE_VRM_URLS[id]||FALLBACK_VRM_URL;
+     const buf=customVrmBuffers[id]||await fetchVrmBytes(url,id);
+     fetchedCount++;
+     onStatus?.(VRM_L('VRM 아바타 준비 중 · ','Preparing VRM avatars · ')+fetchedCount+'/'+total,Math.round(24+(fetchedCount/total)*36));
+     return {id,cfgKey,buf};
+    }));
+    for(let i=0;i<prefetched.length;i++){
+     const {id,cfgKey,buf}=prefetched[i];
+     const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
+     if(!members[storeKey]){
+      onStatus?.(VRM_L('VRM 밴드 무대 배치 중 · ','Placing VRM band on stage · ')+(i+1)+'/'+total,Math.round(62+((i+1)/total)*34));
+      const entry=await loadVrmFromBuffer(buf.slice(0),id,cfgKey);
+      members[storeKey]=entry;
+      if(id==='vocal')members.vocal=entry;
+     }
     }
    }finally{spawning=false;}
   }

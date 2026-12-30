@@ -1,4 +1,4 @@
-import * as L from './vendor/three.module.js';
+import * as THREE from './vendor/three.module.js';
 import {makeSoftwareRenderer} from './software-renderer.js';
 
 let canvas=document.getElementById('lowCanvas');
@@ -1036,7 +1036,7 @@ function cameraStep(T,camera,goal,delta,immediate=false){
 // -------------------- Lite Renderer Setup --------------------
 function ensureLow(){
  if(low)return low;
- const T=L;let renderer,software=false;
+ const T=THREE;let renderer,software=false;
  try{
   renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
@@ -1407,17 +1407,17 @@ async function switchToLite(msg){
  if(msg)window.riffError(msg);
  // Use VRM (@pixiv/three-vrm) as Lite Mode when WebGL is available; fall back to procedural lowHuman if offline/error
  if(!softwareFallback&&!vrmStage){
-  const aiSub=L('고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)','Loading high-quality AI 6-Stem separation engine (first time only)');
-  vrmLoading=true;quality.disabled=true;setLoad(L('VRM 라이트 모드 및 음악 엔진 준비 중…','Preparing VRM Lite stage & audio engine…'),8,aiSub);
+  const vrmSub=L('가벼운 VRM 5인조 무대를 준비하고 있습니다 (최초 1회 캐시)','Preparing lightweight VRM 5-piece stage (cached once)');
+  vrmLoading=true;quality.disabled=true;setLoad(L('VRM 라이트 무대 준비 중…','Preparing VRM Lite stage…'),8,vrmSub);
   try{
    const {createVrmLiteStage}=await import('./vrm-stage.js');
    vrmStage=await createVrmLiteStage({
     canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect:R,
     themeKey:bgSelect?.value||'rehearsal',
-    onStatus:(txt,pct)=>{setLoad(txt,pct,aiSub);}
+    onStatus:(txt,pct)=>{setLoad(txt,pct,vrmSub);}
    });
    await vrmStage.syncLineup(roleIds,vocalSex);
-   setLoad(L('무대 준비 완료','Stage ready'),100,aiSub);
+   setLoad(L('무대 준비 완료','Stage ready'),100,vrmSub);
    vrmStage.resize();
    if(vrmWrap)vrmWrap.hidden=false;
   }catch(e){

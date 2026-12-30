@@ -164,14 +164,14 @@ window.riffI18n = (() => {
 
     // Initial loading message (if still at initial default)
     const loadText = document.getElementById('loadText');
-    if (loadText && (loadText.textContent.includes('무대 및 음악 엔진 준비 중') || loadText.textContent.includes('Preparing stage'))) {
-      loadText.textContent = L('무대 및 음악 엔진 준비 중…', 'Preparing stage & audio engine…');
+    if (loadText && (loadText.textContent.includes('VRM 라이트 무대 준비 중') || loadText.textContent.includes('Preparing VRM Lite stage'))) {
+      loadText.textContent = L('VRM 라이트 무대 준비 중…', 'Preparing VRM Lite stage…');
     }
     const loadSub = document.getElementById('loadSub');
-    if (loadSub && (loadSub.textContent.includes('AI 6-Stem') || loadSub.textContent.includes('6-Stem'))) {
+    if (loadSub && (loadSub.textContent.includes('가벼운 VRM') || loadSub.textContent.includes('lightweight VRM'))) {
       loadSub.textContent = L(
-        '고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)',
-        'Loading high-quality AI 6-Stem separation engine (first time only)'
+        '가벼운 VRM 5인조 무대를 준비하고 있습니다 (최초 1회 캐시)',
+        'Preparing lightweight VRM 5-piece stage (cached once)'
       );
     }
   }
