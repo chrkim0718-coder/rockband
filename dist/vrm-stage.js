@@ -133,6 +133,232 @@ const VRM_TINTS={
  synth:0xeadfff
 };
 
+// Detailed VRM 1.0 normalized finger pose presets.
+// Each finger: [proximalCurl, intermediateCurl, distalCurl, splay] in radians.
+// Thumb: [metacarpalAcross, proximalCurl, distalCurl, splayY].
+const VRM_HAND_POSES={
+ relaxed:{
+  index:[.28,.34,.22,.03],middle:[.34,.40,.26,0],ring:[.40,.46,.30,-.03],little:[.46,.52,.34,-.06],
+  thumb:[.26,.22,.18,.18]
+ },
+ grip:{
+  index:[1.05,1.25,.85,.02],middle:[1.12,1.30,.90,0],ring:[1.15,1.30,.90,-.02],little:[1.10,1.22,.82,-.04],
+  thumb:[.68,.55,.45,.32]
+ },
+ pick:{
+  index:[.92,1.12,.72,.04],middle:[.68,.84,.54,-.02],ring:[.82,.96,.62,-.04],little:[.92,1.02,.66,-.06],
+  thumb:[.62,.42,.36,.24]
+ },
+ bass_pluck:{
+  index:[.48,.62,.42,.06],middle:[.52,.66,.44,-.02],ring:[.92,1.06,.72,-.05],little:[1.00,1.12,.76,-.08],
+  thumb:[.42,.24,.18,.26]
+ },
+ pinch:{
+  index:[.76,.98,.72,.08],middle:[.46,.58,.38,.01],ring:[.54,.68,.44,-.04],little:[.60,.72,.46,-.08],
+  thumb:[.54,.36,.28,.22]
+ },
+ chord_barre_maj:{
+  index:[.16,.14,.10,.12],middle:[.72,1.05,.74,.02],ring:[.86,1.16,.84,-.05],little:[.90,1.12,.80,-.11],
+  thumb:[.52,.24,.18,.24]
+ },
+ chord_barre_min:{
+  index:[.16,.14,.10,.12],middle:[.30,.36,.22,.02],ring:[.88,1.18,.84,-.05],little:[.92,1.14,.80,-.11],
+  thumb:[.52,.24,.18,.24]
+ },
+ chord_power:{
+  index:[.64,.90,.66,.12],middle:[.22,.26,.16,.02],ring:[.82,1.08,.78,-.08],little:[.86,1.04,.74,-.16],
+  thumb:[.48,.22,.16,.22]
+ },
+ chord_open_c:{
+  index:[.84,1.14,.86,.12],middle:[.68,.98,.72,.02],ring:[.54,.84,.64,-.10],little:[.26,.34,.22,-.14],
+  thumb:[.46,.24,.18,.20]
+ },
+ chord_open_g:{
+  index:[.74,1.02,.76,.14],middle:[.52,.82,.64,.05],ring:[.86,1.14,.84,-.07],little:[.90,1.12,.80,-.15],
+  thumb:[.48,.24,.18,.22]
+ },
+ chord_open_em:{
+  index:[.28,.36,.22,.08],middle:[.84,1.14,.86,.02],ring:[.86,1.16,.86,-.02],little:[.32,.40,.24,-.10],
+  thumb:[.46,.22,.16,.20]
+ },
+ piano_play:{
+  index:[.36,.62,.46,.05],middle:[.40,.66,.48,0],ring:[.44,.68,.50,-.05],little:[.38,.58,.42,-.10],
+  thumb:[.18,.14,.16,.12]
+ },
+ piano_wide:{
+  index:[.26,.48,.36,.14],middle:[.30,.52,.38,.02],ring:[.32,.54,.40,-.10],little:[.28,.48,.36,-.20],
+  thumb:[.06,.08,.10,.04]
+ },
+ vocal_express:{
+  index:[.18,.24,.16,.08],middle:[.24,.30,.20,.02],ring:[.32,.40,.26,-.04],little:[.38,.46,.30,-.09],
+  thumb:[.20,.16,.12,.14]
+ }
+};
+
+const FINGER_NAMES=['index','middle','ring','little'];
+const FINGER_SEGS=['Proximal','Intermediate','Distal'];
+
+// Smoothly apply per-finger & wrist articulation in VRM normalized bone space.
+// Note: in @pixiv/three-vrm normalized space, +Z curls left fingers toward palm, -Z curls right fingers toward palm.
+function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
+ const isL=side==='l';
+ const pfx=isL?'left':'right';
+ const sgn=isL?1:-1;
+ const base=VRM_HAND_POSES[poseName]||VRM_HAND_POSES.relaxed;
+ const notes=d?.notes||[];
+ const hit=d?.hit||0;
+ const t=s.time||0;
+ const playing=s.playing&&playE>.08;
+
+ // Clone base curls so we can add real-time per-note finger presses, plucking, & vibrato
+ const fCurls={
+  index:[...base.index],
+  middle:[...base.middle],
+  ring:[...base.ring],
+  little:[...base.little]
+ };
+ const thumb=[...base.thumb];
+
+ // Dynamic per-instrument finger articulation
+ if((id==='guitar'||id==='guitar2'||id==='bass')&&isL){
+  // Left fretting hand: animate active finger pressing the fretboard on riffs/basslines
+  if(playing&&notes.length){
+   const leadNote=notes[0].n;
+   const activeIdx=Math.abs(leadNote)%4;
+   const vib=Math.sin(t*28)*.08*Math.min(1,playE);
+   if(poseName==='pinch'||poseName==='grip'){
+    for(let fi=0;fi<4;fi++){
+     const fn=FINGER_NAMES[fi];
+     if(fi===activeIdx){
+      fCurls[fn][0]=.82+hit*.14+vib;
+      fCurls[fn][1]=1.08+hit*.12;
+      fCurls[fn][2]=.82;
+     }else{
+      fCurls[fn][0]=.36+(fi>activeIdx?.12:.04);
+      fCurls[fn][1]=.48;
+      fCurls[fn][2]=.32;
+     }
+    }
+   }else{
+    // Chord form: slight rhythmic pressure pulse + subtle vibrato
+    const press=hit*.10+vib*.4;
+    for(const fn of FINGER_NAMES){
+     if(fCurls[fn][0]>.4){
+      fCurls[fn][0]+=press;
+      fCurls[fn][1]+=press*.8;
+     }
+    }
+   }
+  }
+ }else if(id==='bass'&&!isL){
+  // Bass right hand: alternating index / middle fingerstyle plucking!
+  if(playing){
+   const pluckRate=(s.bpm||116)/60*Math.PI*2;
+   const p1=Math.max(0,Math.sin(t*pluckRate));
+   const p2=Math.max(0,Math.sin(t*pluckRate+Math.PI));
+   fCurls.index[0]+=(p1*.55)*playE;
+   fCurls.index[1]+=(p1*.50)*playE;
+   fCurls.middle[0]+=(p2*.55)*playE;
+   fCurls.middle[1]+=(p2*.50)*playE;
+  }
+ }else if((id==='keys'||id==='synth')&&playing){
+  // Piano / Synth: press individual fingers down based on active MIDI notes!
+  const handNotes=notes.filter(n=>isL?n.n<60:n.n>=60);
+  const activeNotes=handNotes.length?handNotes:notes;
+  const pressed=[false,false,false,false,false]; // [thumb, index, middle, ring, little]
+  if(activeNotes.length){
+   const minN=activeNotes[0].n;
+   for(const n of activeNotes){
+    const rel=Math.max(0,Math.min(12,n.n-minN));
+    // Map semitone offset to natural 5-finger keyboard span
+    const slot=rel===0?0:rel<=2?1:rel<=4?2:rel<=7?3:4;
+    const fingerSlot=isL?(4-slot):slot;
+    pressed[fingerSlot]=true;
+   }
+  }else{
+   // Fallback rhythmic finger ripple when MP3 audio has keys energy
+   const step=Math.floor(t*((s.bpm||116)/60)*4)%5;
+   pressed[step]=true;
+  }
+  if(pressed[0]){thumb[1]+=.22;thumb[2]+=.18;}
+  for(let fi=0;fi<4;fi++){
+   const fn=FINGER_NAMES[fi];
+   if(pressed[fi+1]){
+    // Finger depresses key crisply
+    fCurls[fn][0]+=.28;
+    fCurls[fn][1]+=.16;
+    fCurls[fn][2]-=.06;
+   }else{
+    // Unpressed fingers lift slightly above keys
+    fCurls[fn][0]=Math.max(.14,fCurls[fn][0]-.14);
+    fCurls[fn][1]=Math.max(.26,fCurls[fn][1]-.10);
+   }
+  }
+ }else if(id==='vocal'&&isL&&playing){
+  // Expressive left hand phrasing while singing
+  const wave=Math.sin(t*3.2)*.10*playE;
+  for(const fn of FINGER_NAMES){
+   fCurls[fn][0]+=wave;
+   fCurls[fn][1]+=wave*.8;
+  }
+ }
+
+ // Wrist orientation per instrument so palms & fingers face the instrument naturally
+ let wx=0,wy=0,wz=0;
+ if(id==='guitar'||id==='guitar2'||id==='bass'){
+  if(isL){
+   // Supinate left wrist under the guitar neck so fingertips face the fretboard
+   wx=.62;wy=.14;wz=-.22;
+  }else{
+   // Picking / plucking wrist angle + subtle rhythmic strum flick
+   const strumFlick=playing&&id!=='bass'?Math.sin(t*((s.bpm||116)/60)*Math.PI*2)*.18*playE:0;
+   wx=-.24;wy=.10;wz=.18+strumFlick;
+  }
+ }else if(id==='keys'||id==='synth'){
+  // Level piano wrists with gentle bounce
+  wx=.06;wy=0;wz=sgn*(-.08+hit*.14);
+ }else if(id==='drums'){
+  // Drumstick wrist snap on hits
+  const snap=playing?hit*.42*playE:0;
+  wx=-.16;wy=sgn*.10;wz=sgn*(-.26+snap);
+ }else if(id==='vocal'){
+  if(!isL){
+   // Right hand angled to hold microphone stand/handle cleanly
+   wx=.35;wy=-.18;wz=-.12;
+  }else{
+   wx=.08;wy=.06;wz=.08;
+  }
+ }
+
+ const k=1-Math.exp(-dt*22);
+ entry.fingerState??=new Map();
+ const lerpBone=(boneName,tx,ty,tz)=>{
+  const node=hum.getNormalizedBoneNode(boneName);
+  if(!node)return;
+  let cur=entry.fingerState.get(boneName);
+  if(!cur){cur={x:tx,y:ty,z:tz};entry.fingerState.set(boneName,cur);}
+  else{cur.x+=(tx-cur.x)*k;cur.y+=(ty-cur.y)*k;cur.z+=(tz-cur.z)*k;}
+  node.rotation.set(cur.x,cur.y,cur.z);
+ };
+
+ // Apply wrist
+ lerpBone(pfx+'Hand',wx,wy,wz);
+
+ // Apply 4 fingers (Index, Middle, Ring, Little)
+ for(const fn of FINGER_NAMES){
+  const cap=fn[0].toUpperCase()+fn.slice(1);
+  const [c0,c1,c2,splay]=fCurls[fn];
+  lerpBone(pfx+cap+FINGER_SEGS[0],0,sgn*splay,sgn*c0);
+  lerpBone(pfx+cap+FINGER_SEGS[1],0,0,sgn*c1);
+  lerpBone(pfx+cap+FINGER_SEGS[2],0,0,sgn*c2);
+ }
+
+ // Apply thumb (metacarpal / proximal / distal)
+ lerpBone(pfx+'ThumbMetacarpal',.18,sgn*thumb[0],sgn*(thumb[3]*.5));
+ lerpBone(pfx+'ThumbProximal',0,sgn*(thumb[3]*.4),sgn*thumb[1]);
+ lerpBone(pfx+'ThumbDistal',0,0,sgn*thumb[2]);
+}
+
 export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect,themeKey,onStatus}){
  onStatus?.('3D VRM 엔진 모듈 불러오는 중…',12);
  const {THREE,GLTFLoader,VRM}=await loadDeps();
@@ -342,6 +568,12 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   const rPole=[-cy*.6-sy*.3,-.7,sy*.6-cy*.3]; // outward-down-back for right elbow
   if(tar?.l)solveVrmArmIK(THREE,vrm,'l',tar.l,lPole);
   if(tar?.r)solveVrmArmIK(THREE,vrm,'r',tar.r,rPole);
+
+  // Detailed per-instrument wrist & 5-finger articulation (guitar chords/riffs, bass pluck, piano keys, drum grip, vocal mic)
+  const lhPose=tar?.lh||(id==='vocal'&&isPlayingPart?'vocal_express':'relaxed');
+  const rhPose=id==='bass'?'bass_pluck':(id==='guitar'||id==='guitar2')?'pick':(tar?.rh||'relaxed');
+  applyVrmHandArticulation(entry,hum,id,'l',lhPose,d,s,dt,playE);
+  applyVrmHandArticulation(entry,hum,id,'r',rhPose,d,s,dt,playE);
 
   // VRM Expressions: natural blinking + vocal formant lip-sync (aa, ih, ou, ee, oh)
   const em=vrm.expressionManager;

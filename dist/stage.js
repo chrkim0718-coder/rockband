@@ -1393,7 +1393,7 @@ window.addEventListener('riff-lineup',e=>{
  roleIds=[...ids];
  vocalSex=vSex;
  if(hi)hi.syncLineup(roleIds,vocalSex).catch(err=>console.error(err));
- if(vrmStage)vrmStage.syncLineup(roleIds,vocalSex).catch(err=>console.error(err));
+ if(vrmStage)vrmStage.syncLineup(roleIds,vocalSex).catch(err=>console.error(err)).finally(()=>{if(!vrmLoading&&!highLoading)hideLoad();});
  if(low)low.syncLineup(roleIds);
 });
 
