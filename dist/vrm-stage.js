@@ -6,18 +6,18 @@ const VRM_URL='https://esm.sh/@pixiv/three-vrm@3.4.2?deps=three@0.175.0';
 const VROID_BASE='https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/vroid/';
 const FALLBACK_VRM_URL='https://cdn.jsdelivr.net/gh/kaazu/vrm-piano@main/models/VRM1_Constraint_Twist_Sample.vrm';
 
-// Distinct open-source CC0 / VRM-Public-License-1.0 avatars per band member
+// 5+ distinct, fully-dressed open-source VRoid Studio CC0 / VRM 1.0 avatars (no robot arms, no blank mannequins!)
 const ROLE_VRM_URLS={
  vocal:VROID_BASE+'stable/AvatarSample_A.vrm',
- vocal_m:VROID_BASE+'stable/AvatarSample_B.vrm',
- guitar:VROID_BASE+'masc_vroid.vrm',
- bass:VROID_BASE+'stable/AvatarSample_B.vrm',
- drums:VROID_BASE+'stable/AvatarSample_C.vrm',
- keys:VROID_BASE+'fem_vroid.vrm',
- guitar2:FALLBACK_VRM_URL,
- brass:VROID_BASE+'masc_vroid.vrm',
- strings:VROID_BASE+'fem_vroid.vrm',
- synth:FALLBACK_VRM_URL
+ vocal_m:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+ guitar:VROID_BASE+'stable/AvatarSample_B.vrm',
+ bass:VROID_BASE+'stable/AvatarSample_C.vrm',
+ drums:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+ keys:FALLBACK_VRM_URL,
+ guitar2:VROID_BASE+'beta/Vita.vrm',
+ brass:VROID_BASE+'beta/Sendagaya_Shino.vrm',
+ strings:VROID_BASE+'beta/Vivi.vrm',
+ synth:VROID_BASE+'beta/Victoria_Rubin.vrm'
 };
 
 let depsPromise=null;
@@ -171,26 +171,27 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   if(!vrm)throw new Error('유효한 VRM 파일이 아닙니다.');
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
   VRMUtils.combineSkeletons(gltf.scene);
-  // Rotate VRM 0.x models to face +Z; VRM 1.0 already faces +Z
+  // Rotate VRM 0.x models by 180 deg to face +Z; wrap in outer root so stage yaw NEVER overwrites rotateVRM0!
   if(vrm.meta?.metaVersion==='0')VRMUtils.rotateVRM0(vrm);
 
   const c=configs[cfgKey]||configs[roleId]||{height:172};
   const st=stances[roleId]||{yaw:0};
   const loc=locations[roleId]||[0,0,0];
 
-  // Scale VRM (meters) to stage coordinates (cm) proportional to member height
+  const root=new THREE.Group();
   const baseScale=(c.height||172)/1.62;
-  vrm.scene.scale.setScalar(baseScale);
-  vrm.scene.position.set(loc[0],0,loc[2]);
-  vrm.scene.rotation.y=st.yaw;
+  root.scale.setScalar(baseScale);
+  root.position.set(loc[0],0,loc[2]);
+  root.rotation.y=st.yaw;
+  root.add(vrm.scene);
 
   vrm.scene.traverse(o=>{
    if(!o.isMesh)return;
    o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
   });
 
-  scene.add(vrm.scene);
-  return {vrm,root:vrm.scene,blinkT:-1,nextBlink:1.5+Math.random()*2.5,baseScale};
+  scene.add(root);
+  return {vrm,root,blinkT:-1,nextBlink:1.5+Math.random()*2.5,baseScale};
  }
 
  async function spawnVrmMember(id,idx,total,cfgKey=id){
@@ -280,11 +281,11 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   const lUL=b('leftUpperLeg'),rUL=b('rightUpperLeg'),lLL=b('leftLowerLeg'),rLL=b('rightLowerLeg');
   const lUA=b('leftUpperArm'),rUA=b('rightUpperArm'),lLA=b('leftLowerArm'),rLA=b('rightLowerArm');
 
-  // Natural arms-down base pose (VRM T-pose -> relaxed arms down)
-  if(lUA)lUA.rotation.z=-1.22;
-  if(rUA)rUA.rotation.z=1.22;
-  if(lLA)lLA.rotation.y=-.18;
-  if(rLA)rLA.rotation.y=.18;
+  // Natural arms-down base pose in VRM normalized bone space (+Z lowers left arm, -Z lowers right arm!)
+  if(lUA)lUA.rotation.z=1.24;
+  if(rUA)rUA.rotation.z=-1.24;
+  if(lLA)lLA.rotation.y=.18;
+  if(rLA)rLA.rotation.y=-.18;
 
   if(id==='drums'){
    // Seated behind drum kit
@@ -325,7 +326,7 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    if(head)head.rotation.x=Math.min(.04,bandE*.05)*beatSin;
   }
 
-  vrm.scene.updateMatrixWorld(true);
+  entry.root.updateMatrixWorld(true);
 
   // Solve 2-bone arm IK to reach exact instrument world positions!
   const yaw=st.yaw||0,cy=Math.cos(yaw),sy=Math.sin(yaw);
