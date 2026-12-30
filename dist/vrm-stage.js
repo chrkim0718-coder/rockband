@@ -9,7 +9,7 @@ const FALLBACK_VRM_URL='https://cdn.jsdelivr.net/gh/kaazu/vrm-piano@main/models/
 // 5+ distinct, fully-dressed open-source VRoid Studio CC0 / VRM 1.0 avatars (no robot arms, no blank mannequins!)
 const ROLE_VRM_URLS={
  vocal:VROID_BASE+'stable/AvatarSample_A.vrm',
- vocal_m:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+ vocal_m:VROID_BASE+'stable/AvatarSample_C.vrm',
  guitar:VROID_BASE+'stable/AvatarSample_B.vrm',
  bass:VROID_BASE+'stable/AvatarSample_C.vrm',
  drums:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
@@ -265,7 +265,10 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   const {vrm}=entry,hum=vrm.humanoid;if(!hum)return;
   const b=n=>hum.getNormalizedBoneNode(n);
   const st=stances[id]||{yaw:0};
-  const playE=s.playing?(d?.energy||0):0;
+  // Smooth energy to prevent jerky VRM head/hair snapping on rapid MP3 fluctuations
+  const rawE=s.playing?(d?.energy||0):0;
+  entry.smoothE=(entry.smoothE??0)+(rawE-(entry.smoothE??0))*(1-Math.exp(-dt*6));
+  const playE=entry.smoothE;
   const isPlayingPart=playE>.10;
   const beatRad=s.beatPhase*Math.PI*2;
   const beatSin=Math.sin(beatRad),beatBounce=Math.max(0,beatSin);
@@ -301,29 +304,29 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    if(rUL)rUL.rotation.z=-spread;
   }
 
-  // Music-reactive live motions (strictly active-only!)
+  // Smooth, stylish live motions (strictly active-only, damped so hair & torso never jitter!)
   if(s.playing&&isPlayingPart){
    if(id==='guitar'){
-    if(spine){spine.rotation.x=.16*playE+.08*beatSin*playE;spine.rotation.z=halfSin*.10*playE;}
-    if(head)head.rotation.x=.22*beatSin*playE;
+    if(spine){spine.rotation.x=.09*playE+.04*beatSin*playE;spine.rotation.z=halfSin*.055*playE;}
+    if(head)head.rotation.x=.11*beatSin*playE;
    }else if(id==='bass'){
     const slow=Math.sin(s.time*(s.bpm/120)*Math.PI+1.9);
-    if(spine){spine.rotation.x=-.04*playE;spine.rotation.z=-slow*.09*playE;}
-    if(head)head.rotation.x=.12*beatBounce*playE;
+    if(spine){spine.rotation.x=-.03*playE;spine.rotation.z=-slow*.06*playE;}
+    if(head)head.rotation.x=.08*beatBounce*playE;
    }else if(id==='drums'){
-    if(spine){spine.rotation.x=.10+.09*beatSin*playE;spine.rotation.y=halfSin*.14*playE;}
-    if(head)head.rotation.x=.20*beatSin*playE;
+    if(spine){spine.rotation.x=.08+.06*beatSin*playE;spine.rotation.y=halfSin*.10*playE;}
+    if(head)head.rotation.x=.14*beatSin*playE;
    }else if(id==='keys'||id==='synth'){
-    if(spine){spine.rotation.x=.08+.06*beatSin*playE;spine.rotation.z=halfSin*.10*playE;}
-    if(head)head.rotation.x=.16*beatSin*playE;
+    if(spine){spine.rotation.x=.06+.04*beatSin*playE;spine.rotation.z=halfSin*.07*playE;}
+    if(head)head.rotation.x=.10*beatSin*playE;
    }else if(id==='vocal'){
     const vPitch=d.notes?.length?d.notes[0].n:64;
     const highReg=Math.max(0,Math.min(1,(vPitch-69)/11))*playE;
-    if(spine){spine.rotation.x=.04*playE-.09*highReg;spine.rotation.z=Math.sin(s.time*1.2)*.05*playE;}
-    if(head)head.rotation.x=.06*beatSin*playE-.14*highReg;
+    if(spine){spine.rotation.x=.03*playE-.07*highReg;spine.rotation.z=Math.sin(s.time*1.2)*.04*playE;}
+    if(head)head.rotation.x=.05*beatSin*playE-.11*highReg;
    }
   }else if(s.playing){
-   if(head)head.rotation.x=Math.min(.04,bandE*.05)*beatSin;
+   if(head)head.rotation.x=Math.min(.03,bandE*.04)*beatSin;
   }
 
   entry.root.updateMatrixWorld(true);

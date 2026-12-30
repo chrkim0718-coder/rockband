@@ -250,9 +250,9 @@ const GUITAR_TUNING=[40,45,50,55,59,64];
 const BASS_TUNING=[28,33,38,43];
 
 const perf={
- guitar:{fret:5,str:2,strumDir:1,lastTime:-1},
- guitar2:{fret:3,str:2,strumDir:1,lastTime:-1},
- bass:{fret:3,str:1,lastTime:-1},
+ guitar:{fret:5,str:2,strumDir:1,lastTime:-1,lastStrumAt:-1,pickY:0},
+ guitar2:{fret:3,str:2,strumDir:1,lastTime:-1,lastStrumAt:-1,pickY:0},
+ bass:{fret:3,str:1,lastTime:-1,lastStrumAt:-1,pickY:0},
  keys:{lx:0,lz:0,rx:0,rz:0,init:false},
  synth:{lx:0,lz:0,rx:0,rz:0,init:false},
  brass:{pitch:64},
@@ -674,19 +674,26 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   const strY=((inst.nStrings-1)/2-st.str)*(inst.neckW*.72/(inst.nStrings-1));
   const lWorld=localToWorld(T,inst.g,fretX,strY-1.5,5.5);
 
-  let pickY=strY,pickX=id==='bass'?0:-4.5;
-  if(playing&&notes.length){
+  let targetPickY=strY,pickX=id==='bass'?0:-4.5;
+  if(playing&&energy>.10&&notes.length){
    const newest=notes[0];
-   if(newest.time!==st.lastTime){st.lastTime=newest.time;st.strumDir*=-1;}
+   // Enforce minimum 0.22s strum interval so continuous MP3 frames never flip-flop strumDir 30x/sec!
+   if(newest.time!==st.lastTime&&(t-st.lastStrumAt)>=.22){
+    st.lastTime=newest.time;st.lastStrumAt=t;st.strumDir*=-1;
+   }
    if(v.isChord){
-    pickY=Math.sin(Math.min(1,hit)*Math.PI)*st.strumDir*7.5;
+    // Smooth musical down/up strum synced to beat & chord hit
+    const strumAge=Math.max(0,t-st.lastStrumAt);
+    const sweep=Math.sin(Math.min(1,strumAge/.18)*Math.PI)*st.strumDir*5.5;
+    targetPickY=sweep;
    }else{
-    pickY=strY+Math.sin(t*28)*1.8*Math.max(.3,hit);
+    targetPickY=strY+Math.sin(t*14)*1.4*Math.max(.25,hit);
    }
   }else{
-   pickY=Math.sin(beat*Math.PI*2)*.6;
+   targetPickY=0;
   }
-  const rWorld=localToWorld(T,inst.g,pickX,pickY,6.5);
+  st.pickY=lerp(st.pickY??0,targetPickY,1-Math.exp(-dt*14));
+  const rWorld=localToWorld(T,inst.g,pickX,st.pickY,6.5);
   // Real per-chord individual finger pose (Open C/G/Em, Major/Minor Barre, Power Chord, Lead)
   const lhPose=id==='bass'?'grip':(v.isChord&&data?.chord?.form)?data.chord.form:(v.isChord?'chord_power':'pinch');
   return {
