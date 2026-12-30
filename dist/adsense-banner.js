@@ -43,7 +43,9 @@ const PLACEHOLDER_SLOT = '여기에_수평형_슬롯번호';
 
 // 공통 로딩 진행률 바 헬퍼 (초기 무대/엔진 준비, AI 6-Stem 분리, MP4 변환 공용)
 (function initLoadingHelper() {
-  const DEFAULT_SUB = '고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)';
+  const defaultSub = () => window.riffI18n
+    ? window.riffI18n.L('고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)', 'Loading high-quality AI 6-Stem separation engine (first time only)')
+    : '고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)';
   let lastPct = 0;
 
   window.riffSetLoading = function riffSetLoading(text, pct, subtext) {
@@ -82,7 +84,7 @@ const PLACEHOLDER_SLOT = '여기에_수평형_슬롯번호';
     if (pctEl) pctEl.textContent = lastPct + '%';
     if (fillEl) fillEl.style.width = lastPct + '%';
     if (subEl) {
-      const s = subtext !== undefined ? subtext : DEFAULT_SUB;
+      const s = subtext !== undefined ? subtext : defaultSub();
       subEl.textContent = s;
       subEl.hidden = !s;
     }

@@ -269,10 +269,13 @@ function classifyParts(parts){
  return {roles,map};
 }
 
+const L=(ko,en)=>window.riffI18n?window.riffI18n.L(ko,en):ko;
+const roleLabel=r=>window.riffI18n?.isEn?r.name:r.ko;
+
 function updateCameraOptions(roles){
  const sel=$('camera');if(!sel)return;
  const prev=sel.value;
- const opts=[['auto','자동 카메라'],['free','자유 시점'],['wide','전체 무대'],...roles.map(r=>[r.id,r.ko+' 클로즈업'])];
+ const opts=[['auto',L('자동 카메라','Auto Camera')],['free',L('자유 시점','Free Cam')],['wide',L('전체 무대','Wide Stage')],...roles.map(r=>[r.id,L(r.ko+' 클로즈업',r.name+' Close-Up')])];
  sel.replaceChildren(...opts.map(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o;}));
  sel.value=opts.some(([v])=>v===prev)?prev:'auto';
 }
@@ -284,7 +287,7 @@ function setStemButtonVisible(show){
  const btn=$('stemBtn');if(!btn)return;
  btn.hidden=!show;
  btn.disabled=false;
- btn.textContent=window.DemucsBridge?.supported()?'✨ AI 6-Stem 분리 (WebGPU)':'✨ AI 6-Stem 분리 (WebGPU 미지원)';
+ btn.textContent=window.DemucsBridge?.supported()?L('✨ AI 6-Stem 분리 (WebGPU)','✨ AI 6-Stem Split (WebGPU)'):L('✨ AI 6-Stem 분리 (WebGPU 미지원)','✨ AI 6-Stem Split (No WebGPU)');
 }
 
 function renderInstrumentCards(roles,subtitleFn,mixerCtrl=null){
@@ -296,9 +299,9 @@ function renderInstrumentCards(roles,subtitleFn,mixerCtrl=null){
   p.innerHTML='<span class="glyph">'+r.glyph+'</span><div class="data"><b>'+r.name+'</b><small>'+subtitleFn(r)+'</small><div class="meter"><span id="meter-'+r.id+'"></span></div></div>';
   if(mixerCtrl){
    const mix=document.createElement('div');mix.className='mixer';
-   const sBtn=document.createElement('button');sBtn.textContent='S';sBtn.title='솔로 (이 악기만 듣기)';
-   const mBtn=document.createElement('button');mBtn.textContent='M';mBtn.title='음소거';
-   const vol=document.createElement('input');vol.type='range';vol.min='0';vol.max='100';vol.value='100';vol.ariaLabel=r.ko+' 볼륨';
+   const sBtn=document.createElement('button');sBtn.textContent='S';sBtn.title=L('솔로 (이 악기만 듣기)','Solo (listen only to this part)');
+   const mBtn=document.createElement('button');mBtn.textContent='M';mBtn.title=L('음소거','Mute');
+   const vol=document.createElement('input');vol.type='range';vol.min='0';vol.max='100';vol.value='100';vol.ariaLabel=L(r.ko+' 볼륨',r.name+' volume');
    const syncButtons=()=>{
     sBtn.classList.toggle('on',mixerCtrl.isSolo(r.id));
     mBtn.classList.toggle('on',mixerCtrl.isMuted(r.id));
@@ -316,7 +319,7 @@ function renderInstrumentCards(roles,subtitleFn,mixerCtrl=null){
 
 function setScore(buffer,name){
  const parsed=parseMidi(buffer),c=parsed.concert;
- if(!c.parts.length||!c.duration)throw Error('연주할 음표가 없습니다.');
+ if(!c.parts.length||!c.duration)throw Error(L('연주할 음표가 없습니다.','No playable notes found.'));
  player?.dispose();audioMode=null;currentRawAudio=null;score=parsed;loadedName=name;
  setStemButtonVisible(false);
  player=concertPlayer(c,{volume:()=>volume,backingMix:true});
@@ -326,14 +329,15 @@ function setScore(buffer,name){
  activeRoles=analysis.roles;partRoleMap=analysis.map;window.riffRoles=activeRoles;
  currentVocalSex=resolvedVocalSex(detectMidiVocalSex(c.parts,partRoleMap));
  const extraCount=activeRoles.length-BASE_ROLES.length;
- const bandLabel=extraCount>0?activeRoles.length+'인조 자동 확장':activeRoles.length+'인조 밴드';
+ const bandLabel=extraCount>0?L(activeRoles.length+'인조 자동 확장',activeRoles.length+'-Piece Auto Expanded'):L(activeRoles.length+'인조 밴드',activeRoles.length+'-Piece Band');
+ const vSexTag=currentVocalSex==='m'?L('보컬(남)','Vocal (M)'):L('보컬(여)','Vocal (F)');
  $('songTitle').textContent=name;
- $('songInfo').textContent=bandLabel+' · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+c.parts.length+' 파트 · '+Math.round(60e6/parsed.tempo[0].us)+' BPM · '+c.noteCount+' 음표';
+ $('songInfo').textContent=bandLabel+' · '+vSexTag+' · '+c.parts.length+L(' 파트 · ',' parts · ')+Math.round(60e6/parsed.tempo[0].us)+' BPM · '+c.noteCount+L(' 음표',' notes');
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
  renderInstrumentCards(activeRoles,r=>{
   const n=c.parts.filter(x=>partRoleMap.get(x.id)===r.id);
-  return r.ko+' · '+n.length+' 파트';
+  return roleLabel(r)+' · '+n.length+L(' 파트',' parts');
  });
  updateCameraOptions(activeRoles);
  window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
@@ -647,17 +651,17 @@ function activateMultiStems(stemBuffers,name,labelText){
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
  currentVocalSex=resolvedVocalSex(stemBuffers.vocal?detectAudioVocalSex(stemBuffers.vocal,true):'f');
  $('songTitle').textContent=name;
- $('songInfo').textContent=labelText+' · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+Object.keys(stemBuffers).length+' 스템 · '+format(mp.duration);
+ $('songInfo').textContent=labelText+' · '+(currentVocalSex==='m'?L('보컬(남)','Vocal (M)'):L('보컬(여)','Vocal (F)'))+' · '+Object.keys(stemBuffers).length+L(' 스템 · ',' stems · ')+format(mp.duration);
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
- renderInstrumentCards(activeRoles,r=>r.ko+(stemBuffers[r.id]?' · 전용 스템 1:1':' · 대기'),mp.mixerCtrl);
+ renderInstrumentCards(activeRoles,r=>roleLabel(r)+(stemBuffers[r.id]?L(' · 전용 스템 1:1',' · Isolated Stem 1:1'):L(' · 대기',' · Standby')),mp.mixerCtrl);
  updateCameraOptions(activeRoles);
  window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
  error('');updateUI();
 }
 
 async function setAudioFile(buffer,name){
- const ctx=resumeAudio();if(!ctx)throw Error('브라우저 오디오를 초기화할 수 없습니다.');
+ const ctx=resumeAudio();if(!ctx)throw Error(L('브라우저 오디오를 초기화할 수 없습니다.','Failed to initialize browser audio.'));
  $('stageStatus').textContent='DECODING AUDIO';
  const audioBuffer=await ctx.decodeAudioData(buffer.slice(0));
  currentRawAudio={buffer:audioBuffer,name};
@@ -670,17 +674,17 @@ async function setAudioFile(buffer,name){
  activeRoles=[...BASE_ROLES];partRoleMap=new Map();window.riffRoles=activeRoles;
  currentVocalSex=resolvedVocalSex(detectAudioVocalSex(audioBuffer,false));
  $('songTitle').textContent=name;
- $('songInfo').textContent='MP3 실시간 분석 · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+format(audioBuffer.duration)+' (AI 6-Stem 분리 가능)';
+ $('songInfo').textContent=L('MP3 실시간 분석 · 보컬('+(currentVocalSex==='m'?'남':'여')+') · '+format(audioBuffer.duration)+' (AI 6-Stem 분리 가능)','MP3 Real-Time Analysis · Vocal ('+(currentVocalSex==='m'?'M':'F')+') · '+format(audioBuffer.duration)+' (AI 6-Stem Available)');
  $('play').disabled=false;if($('playRecord'))$('playRecord').disabled=false;
 
- renderInstrumentCards(activeRoles,r=>r.ko+' · 실시간 오디오 분석');
+ renderInstrumentCards(activeRoles,r=>roleLabel(r)+L(' · 실시간 오디오 분석',' · Real-Time Audio'));
  updateCameraOptions(activeRoles);
  window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
  error('');updateUI();
 }
 
 async function setMultipleStemFiles(fileList){
- const ctx=resumeAudio();if(!ctx)throw Error('브라우저 오디오를 초기화할 수 없습니다.');
+ const ctx=resumeAudio();if(!ctx)throw Error(L('브라우저 오디오를 초기화할 수 없습니다.','Failed to initialize browser audio.'));
  $('stageStatus').textContent='LOADING STEMS';
  const stemBuffers={};
  const matchRole=fn=>{
@@ -700,7 +704,7 @@ async function setMultipleStemFiles(fileList){
  }
  const baseName=fileList[0].name.replace(/[-_ ]?(vocals?|drums?|bass|guitar|piano|keys?|other)\.[^.]+$/i,'').replace(/\.[^.]+$/,'')||'MULTI-STEM SESSION';
  currentRawAudio=null;
- activateMultiStems(stemBuffers,baseName,'멀티 스템 1:1 모드');
+ activateMultiStems(stemBuffers,baseName,L('멀티 스템 1:1 모드','Multi-Stem 1:1 Mode'));
 }
 
 // Demucs-RS WebGPU 6-Stem button handler
@@ -708,9 +712,9 @@ $('stemBtn')?.addEventListener('click',async()=>{
  if(!currentRawAudio||!window.DemucsBridge)return;
  const btn=$('stemBtn'),loadMsg=$('loadMsg');
  btn.disabled=true;
- const stemSub='고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)';
- if(window.riffSetLoading)window.riffSetLoading('Demucs-RS WebGPU 준비 중…',5,stemSub);
- else if(loadMsg){loadMsg.hidden=false;loadMsg.textContent='Demucs-RS WebGPU 준비 중…';}
+ const stemSub=L('고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)','Loading high-quality AI 6-Stem separation engine (first time only)');
+ if(window.riffSetLoading)window.riffSetLoading(L('Demucs-RS WebGPU 준비 중…','Preparing Demucs-RS WebGPU…'),5,stemSub);
+ else if(loadMsg){loadMsg.hidden=false;loadMsg.textContent=L('Demucs-RS WebGPU 준비 중…','Preparing Demucs-RS WebGPU…');}
  try{
   const ctx=resumeAudio();
   const {stems,model}=await window.DemucsBridge.separateBuffer(currentRawAudio.buffer,ctx,(msg,pct)=>{
@@ -728,7 +732,7 @@ $('stemBtn')?.addEventListener('click',async()=>{
   activateMultiStems(mapped,currentRawAudio.name,'Demucs-RS WebGPU ('+model+')');
  }catch(e){
   console.error(e);
-  error('AI 스템 분리 실패: '+e.message);
+  error(L('AI 스템 분리 실패: ','AI stem separation failed: ')+e.message);
   setStemButtonVisible(true);
  }finally{
   if(window.riffHideLoading)window.riffHideLoading();
@@ -790,7 +794,7 @@ function updateUI(){
  const s=snapshot();
  document.body.classList.toggle('playing',s.playing);
  $('stageStatus').textContent=s.preparing?'LOADING AUDIO':s.playing?'LIVE · '+Math.round(s.bpm)+' BPM':s.finished?'SET COMPLETE':'STANDBY';
- $('play').innerHTML=s.preparing?'■ 취소':s.playing?'Ⅱ 일시정지':'▶ 연주';
+ $('play').innerHTML=s.preparing?L('■ 취소','■ Cancel'):s.playing?L('Ⅱ 일시정지','Ⅱ Pause'):L('▶ 연주','▶ Play');
  $('time').textContent=format(s.time)+' / '+format(s.duration);
  if(!seeking)$('seek').value=s.duration?1000*s.time/s.duration:0;
  const cb=$('chordBadge');
@@ -805,7 +809,7 @@ function updateUI(){
 }
 
 let seeking=false,wasPlaying=false;
-$('play').onclick=async()=>{try{if(!player)return;await player.play();updateUI()}catch(e){error('재생 오류: '+e.message)}};
+$('play').onclick=async()=>{try{if(!player)return;await player.play();updateUI()}catch(e){error(L('재생 오류: ','Playback error: ')+e.message)}};
 $('reset').onclick=()=>{if(player){player.seek(0);updateUI()}};
 $('seek').addEventListener('pointerdown',()=>{seeking=true;wasPlaying=state().playing});
 $('seek').oninput=e=>{if(player){const t=player.duration*+e.target.value/1000;player.seek(t);$('time').textContent=format(t)+' / '+format(player.duration)}};
@@ -823,7 +827,7 @@ $('file').onchange=async e=>{
    if(/\.(midi?)$/i.test(f.name)||f.type==='audio/midi')setScore(buf,cleanName);
    else await setAudioFile(buf,cleanName);
   }
- }catch(err){error('파일을 읽지 못했어요: '+err.message)}
+ }catch(err){error(L('파일을 읽지 못했어요: ','Could not read file: ')+err.message)}
  e.target.value='';
 };
 $('vocalGender')?.addEventListener('change',()=>{
@@ -835,13 +839,19 @@ $('vocalGender')?.addEventListener('change',()=>{
  }else if(currentRawAudio?.buffer){
   currentVocalSex=detectAudioVocalSex(currentRawAudio.buffer,false);
  }
- $('songInfo').textContent=$('songInfo').textContent.replace(/보컬\([남여]\)/,'보컬('+(currentVocalSex==='m'?'남':'여')+')');
+ $('songInfo').textContent=$('songInfo').textContent
+  .replace(/보컬\([남여]\)/,'보컬('+(currentVocalSex==='m'?'남':'여')+')')
+  .replace(/Vocal \([MF]\)/,'Vocal ('+(currentVocalSex==='m'?'M':'F')+')');
  window.dispatchEvent(new CustomEvent('riff-lineup',{detail:{roleIds:activeRoles.map(r=>r.id),vocalSex:currentVocalSex}}));
+});
+window.addEventListener('riff-lang-change',()=>{
+ updateCameraOptions(activeRoles);
+ updateUI();
 });
 $('fullscreen').onclick=()=>{const el=document.querySelector('.stage-wrap');if(document.fullscreenElement)document.exitFullscreen?.();else el.requestFullscreen?.().catch(()=>{})};
 
 window.riffState=snapshot;window.riffRoles=activeRoles;window.riffError=error;
 window.riffPlay=async()=>{if(!player)return false;if(!state().playing){await player.play();updateUI();}return true;};
 window.riffPause=()=>{if(player&&state().playing){player.pause();updateUI();}};
-fetch('neon-circuit.mid').then(r=>{if(!r.ok)throw Error('MIDI 다운로드 실패');return r.arrayBuffer()}).then(b=>setScore(b,'NEON CIRCUIT')).catch(e=>error(e.message));
+fetch('neon-circuit.mid').then(r=>{if(!r.ok)throw Error(L('MIDI 다운로드 실패','Failed to download sample MIDI'));return r.arrayBuffer()}).then(b=>setScore(b,'NEON CIRCUIT')).catch(e=>error(e.message));
 setInterval(updateUI,80);

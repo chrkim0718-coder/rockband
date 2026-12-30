@@ -3,6 +3,7 @@ import {makeSoftwareRenderer} from './software-renderer.js';
 
 let canvas=document.getElementById('lowCanvas');
 const hc=document.getElementById('highCanvas'),vp=document.getElementById('viewport'),badge=document.getElementById('cameraBadge'),quality=document.getElementById('quality'),loadMsg=document.getElementById('loadMsg');
+const L=(ko,en)=>window.riffI18n?window.riffI18n.L(ko,en):ko;
 const setLoad=(txt,pct,sub)=>{if(window.riffSetLoading)window.riffSetLoading(txt,pct,sub);else if(loadMsg){loadMsg.hidden=false;loadMsg.textContent=txt;}};
 const hideLoad=()=>{if(window.riffHideLoading)window.riffHideLoading();else if(loadMsg)loadMsg.hidden=true;};
 
@@ -181,7 +182,7 @@ function orbitCameraGoal(){
  return {
   p:[tx+camCtrl.dist*cp*sy,ty+camCtrl.dist*sp,tz+camCtrl.dist*cp*cy],
   look:[tx,ty,tz],
-  label:'FREE CAM · 드래그 회전 · 휠 확대 · 우클릭 이동'
+  label:L('FREE CAM · 드래그 회전 · 휠 확대 · 우클릭 이동','FREE CAM · Drag to Orbit · Scroll to Zoom · Right-Drag Pan')
  };
 }
 
@@ -937,7 +938,7 @@ function lowHuman(T,set,id){
 // -------------------- Smart Concert-Director Auto Camera (Guitar/Drum/Keys Solo Detection) --------------------
 const camDir={
  current:'wide',
- label:'WIDE SHOT · 마우스로 회전·확대 가능',
+ label:L('WIDE SHOT · 마우스로 회전·확대 가능','WIDE SHOT · Drag to Orbit · Scroll to Zoom'),
  hold:0,
  rotIdx:0,
  smooth:{}
@@ -1007,7 +1008,7 @@ function camGoal(mode,s,dt){
  }
  if(r==='wide'){
   const extra=Math.max(0,roleIds.length-5);
-  return {p:[0,184+extra*6,Math.max(595+extra*35,(950+extra*45)/Math.max(1.05,vp.clientWidth/vp.clientHeight))],look:[0,108,-16],label:'WIDE SHOT · 마우스로 회전·확대 가능'};
+  return {p:[0,184+extra*6,Math.max(595+extra*35,(950+extra*45)/Math.max(1.05,vp.clientWidth/vp.clientHeight))],look:[0,108,-16],label:L('WIDE SHOT · 마우스로 회전·확대 가능','WIDE SHOT · Drag to Orbit · Scroll to Zoom')};
  }
  const p=picks[r]||picks.vocal;
  const isSolo=!!tag;
@@ -1122,7 +1123,7 @@ async function setupHi(){
  async function spawnMember(id,idx,total,cfgKey=id){
   const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
   if(humans[storeKey])return humans[storeKey];
-  setLoad('실사 한국식 락밴드 모델 준비 중 · '+idx+'/'+total,Math.round(10+((idx-1)/total)*85),'실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)');
+  setLoad(L('실사 한국식 락밴드 모델 준비 중 · ','Preparing realistic band models · ')+idx+'/'+total,Math.round(10+((idx-1)/total)*85),L('실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)','Loading realistic 5-piece band assets (first time only)'));
   const h=new Human(stage,'./human/data/');
   if(!first){await h.loadAssets();first=h;}else{h.D=first.D;h.X=first.X;h.buf=first.buf;h.build();}
   const lab=new HumanLab();lab.human=h;lab.stage=stage;lab.measures=measures;lab.hairQ=.32;
@@ -1170,7 +1171,7 @@ async function setupHi(){
   const missing=ids.filter(id=>id==='vocal'?!humans[vocalStoreKey]:!humans[id]);
   if(missing.length){
    spawning=true;
-   setLoad('실사 한국식 락밴드 모델 준비 중…',5,'실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)');
+   setLoad(L('실사 한국식 락밴드 모델 준비 중…','Preparing realistic band models…'),5,L('실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)','Loading realistic 5-piece band assets (first time only)'));
    try{
     for(let i=0;i<missing.length;i++){
      const id=missing[i];
@@ -1178,7 +1179,7 @@ async function setupHi(){
      const cfgKey=id==='vocal'?(vocalSex==='m'?'vocal_m':'vocal'):id;
      await spawnMember(id,i+1,missing.length,cfgKey);
     }
-    setLoad('실사 밴드 무대 준비 완료',100,'실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)');
+    setLoad(L('실사 밴드 무대 준비 완료','Realistic band stage ready'),100,L('실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)','Loading realistic 5-piece band assets (first time only)'));
    }finally{
     spawning=false;
     hideLoad();
@@ -1402,26 +1403,27 @@ async function switchToLite(msg){
  current='lite';
  hc.classList.add('hidden');
  canvas.classList.remove('hidden');
- quality.textContent='실사 모델 (사람형)';
+ quality.textContent=L('실사 모델 (사람형)','Realistic Human');
  if(msg)window.riffError(msg);
  // Use VRM (@pixiv/three-vrm) as Lite Mode when WebGL is available; fall back to procedural lowHuman if offline/error
  if(!softwareFallback&&!vrmStage){
-  vrmLoading=true;quality.disabled=true;setLoad('VRM 라이트 모드 및 음악 엔진 준비 중…',8,'고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)');
+  const aiSub=L('고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)','Loading high-quality AI 6-Stem separation engine (first time only)');
+  vrmLoading=true;quality.disabled=true;setLoad(L('VRM 라이트 모드 및 음악 엔진 준비 중…','Preparing VRM Lite stage & audio engine…'),8,aiSub);
   try{
    const {createVrmLiteStage}=await import('./vrm-stage.js');
    vrmStage=await createVrmLiteStage({
     canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect:R,
     themeKey:bgSelect?.value||'rehearsal',
-    onStatus:(txt,pct)=>{setLoad(txt,pct,'고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)');}
+    onStatus:(txt,pct)=>{setLoad(txt,pct,aiSub);}
    });
    await vrmStage.syncLineup(roleIds,vocalSex);
-   setLoad('무대 준비 완료',100,'고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)');
+   setLoad(L('무대 준비 완료','Stage ready'),100,aiSub);
    vrmStage.resize();
    if(vrmWrap)vrmWrap.hidden=false;
   }catch(e){
    console.error(e);
    vrmStage=null;
-   try{ensureLow().resize();}catch(err){window.riffError('3D 렌더러 초기화 오류: '+err.message);}
+   try{ensureLow().resize();}catch(err){window.riffError(L('3D 렌더러 초기화 오류: ','3D renderer init error: ')+err.message);}
   }finally{
    quality.disabled=false;hideLoad();vrmLoading=false;
   }
@@ -1429,23 +1431,23 @@ async function switchToLite(msg){
   vrmStage.resize();
   if(vrmWrap)vrmWrap.hidden=false;
  }else{
-  try{ensureLow().resize();}catch(e){window.riffError('3D 렌더러 초기화 오류: '+e.message);}
+  try{ensureLow().resize();}catch(e){window.riffError(L('3D 렌더러 초기화 오류: ','3D renderer init error: ')+e.message);}
  }
 }
 
 async function activateHigh(){
  if(highLoading)return;
  if(softwareFallback){
-  window.riffError('현재 브라우저에서 WebGL2를 사용할 수 없어 라이트 무대로 재생합니다.');
+  window.riffError(L('현재 브라우저에서 WebGL2를 사용할 수 없어 라이트 무대로 재생합니다.','WebGL2 is unavailable in this browser; playing in Lite stage.'));
   return;
  }
  if(!hi){
-  highLoading=true;quality.disabled=true;setLoad('실사 한국식 락밴드 데이터 불러오는 중…',5,'실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)');
+  highLoading=true;quality.disabled=true;setLoad(L('실사 한국식 락밴드 데이터 불러오는 중…','Loading realistic band assets…'),5,L('실사 5인조 밴드 에셋을 불러오는 중입니다 (최초 1회)','Loading realistic 5-piece band assets (first time only)'));
   try{
    hi=await setupHi();
   }catch(e){
    console.error(e);
-   switchToLite('실사 모델을 실행하지 못해 VRM 라이트 무대로 전환했습니다. '+e.message);
+   switchToLite(L('실사 모델을 실행하지 못해 VRM 라이트 무대로 전환했습니다. ','Switched to VRM Lite stage because realistic mode failed. ')+e.message);
   }finally{
    quality.disabled=false;hideLoad();highLoading=false;
   }
@@ -1455,7 +1457,7 @@ async function activateHigh(){
   canvas.classList.add('hidden');
   hc.classList.remove('hidden');
   if(vrmWrap)vrmWrap.hidden=true;
-  quality.textContent='VRM 라이트';
+  quality.textContent=L('VRM 라이트','VRM Lite');
   hi.resize();
  }
 }
@@ -1472,9 +1474,9 @@ bgSelect?.addEventListener('change',()=>{
 
 vrmFile?.addEventListener('change',async e=>{
  const files=e.target.files;if(!files?.length||!vrmStage)return;
- setLoad('커스텀 VRM 캐릭터 불러오는 중…',20,'로컬 브라우저에서 VRM 모델을 적용 중입니다');
+ setLoad(L('커스텀 VRM 캐릭터 불러오는 중…','Loading custom VRM avatar…'),20,L('로컬 브라우저에서 VRM 모델을 적용 중입니다','Applying VRM model locally in your browser'));
  try{await vrmStage.loadCustomVrm(files);}
- catch(err){window.riffError('VRM 파일을 불러오지 못했어요: '+err.message);}
+ catch(err){window.riffError(L('VRM 파일을 불러오지 못했어요: ','Failed to load VRM file: ')+err.message);}
  finally{hideLoad();e.target.value='';}
 });
 
@@ -1503,7 +1505,7 @@ function convertWebmToMp4(webmBlob,onStatus){
   const onMsg=e=>{
    const m=e.data;
    if(m.type==='status'){onStatus?.(m.text);return;}
-   if(m.type==='progress'){onStatus?.('MP4 변환 중 · '+m.pct+'%',m.pct);return;}
+   if(m.type==='progress'){onStatus?.(L('MP4 변환 중 · ','Converting to MP4 · ')+m.pct+'%',m.pct);return;}
    if(m.id!==id)return;
    mp4Worker.removeEventListener('message',onMsg);
    mp4Worker.removeEventListener('error',onErr);
@@ -1531,7 +1533,7 @@ function stopRecording(pausePlayback=true){
 async function startPlayAndRecord(){
  const activeCanvas=current==='high'?hc:canvas;
  if(!activeCanvas?.captureStream||typeof MediaRecorder==='undefined'){
-  window.riffError('이 브라우저는 캔버스 동영상 녹화(MediaRecorder)를 지원하지 않습니다.');
+  window.riffError(L('이 브라우저는 캔버스 동영상 녹화(MediaRecorder)를 지원하지 않습니다.','This browser does not support canvas video recording (MediaRecorder).'));
   return;
  }
  try{
@@ -1551,25 +1553,25 @@ async function startPlayAndRecord(){
   mediaRec.ondataavailable=e=>{if(e.data?.size>0)recChunks.push(e.data);};
   mediaRec.onstop=async()=>{
    clearInterval(recTimer);recTimer=null;
-   if(playRecBtn){playRecBtn.classList.remove('recording');playRecBtn.disabled=true;playRecBtn.textContent='⏳ MP4 변환 중…';}
+   if(playRecBtn){playRecBtn.classList.remove('recording');playRecBtn.disabled=true;playRecBtn.textContent=L('⏳ MP4 변환 중…','⏳ Converting MP4…');}
    if(!recChunks.length){
-    if(playRecBtn){playRecBtn.disabled=false;playRecBtn.innerHTML='⏺ <span>연주 및 녹화</span>';}
+    if(playRecBtn){playRecBtn.disabled=false;playRecBtn.innerHTML='⏺ <span>'+L('연주 및 녹화','Play & Record')+'</span>';}
     return;
    }
    const webmBlob=new Blob(recChunks,{type:mediaRec.mimeType||'video/webm'});
    recChunks=[];
    const safeName=(window.riffSongName?.()||'rockband').replace(/[^\w가-힣-]+/g,'_');
-   setLoad('녹화 완료 · MP4 변환 준비 중…',5,'브라우저 로컬에서 MP4(H.264)로 변환 중입니다');
+   setLoad(L('녹화 완료 · MP4 변환 준비 중…','Recording done · Preparing MP4…'),5,L('브라우저 로컬에서 MP4(H.264)로 변환 중입니다','Converting to MP4 (H.264) locally in your browser'));
    try{
-    const mp4Blob=await convertWebmToMp4(webmBlob,(txt,pct)=>{setLoad(txt,pct,'브라우저 로컬에서 MP4(H.264)로 변환 중입니다');});
+    const mp4Blob=await convertWebmToMp4(webmBlob,(txt,pct)=>{setLoad(txt,pct,L('브라우저 로컬에서 MP4(H.264)로 변환 중입니다','Converting to MP4 (H.264) locally in your browser'));});
     downloadBlob(mp4Blob,safeName+'-rockband.mp4');
    }catch(err){
     console.error(err);
-    window.riffError('MP4 변환에 실패해 원본 WebM으로 저장했습니다: '+err.message);
+    window.riffError(L('MP4 변환에 실패해 원본 WebM으로 저장했습니다: ','MP4 conversion failed; saved original WebM instead: ')+err.message);
     downloadBlob(webmBlob,safeName+'-rockband.webm');
    }finally{
     hideLoad();
-    if(playRecBtn){playRecBtn.disabled=false;playRecBtn.innerHTML='⏺ <span>연주 및 녹화</span>';}
+    if(playRecBtn){playRecBtn.disabled=false;playRecBtn.innerHTML='⏺ <span>'+L('연주 및 녹화','Play & Record')+'</span>';}
    }
   };
   mediaRec.start(1000);
@@ -1578,14 +1580,14 @@ async function startPlayAndRecord(){
    playRecBtn.classList.add('recording');
    const updateRec=()=>{
     const sec=Math.floor((Date.now()-recStart)/1000);
-    playRecBtn.textContent='⏹ 녹화 중지 '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+    playRecBtn.textContent=L('⏹ 녹화 중지 ','⏹ Stop Rec ')+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
    };
    updateRec();
    recTimer=setInterval(updateRec,500);
   }
  }catch(e){
   console.error(e);
-  window.riffError('연주 및 녹화를 시작하지 못했어요: '+e.message);
+  window.riffError(L('연주 및 녹화를 시작하지 못했어요: ','Could not start Play & Record: ')+e.message);
  }
 }
 
@@ -1615,7 +1617,7 @@ function frame(now){
  }catch(e){
   if(current==='high'){
    console.error(e);
-   switchToLite('실사 렌더링 오류로 라이트 모드로 전환했습니다.');
+   switchToLite(L('실사 렌더링 오류로 라이트 모드로 전환했습니다.','Switched to Lite mode due to a realistic rendering error.'));
   }else console.error(e);
  }
 }

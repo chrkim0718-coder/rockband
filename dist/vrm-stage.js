@@ -30,6 +30,7 @@ async function loadDeps(){
  return depsPromise;
 }
 
+const VRM_L=(ko,en)=>window.riffI18n?window.riffI18n.L(ko,en):ko;
 async function fetchVrmBytes(url,label,onStatus){
  if(vrmUrlCache.has(url))return vrmUrlCache.get(url);
  const p=(async()=>{
@@ -41,12 +42,12 @@ async function fetchVrmBytes(url,label,onStatus){
     if(hit)return await hit.arrayBuffer();
    }catch{}
   }
-  onStatus?.('오픈 VRM 아바타 받는 중 · '+label+' (최초 1회 캐시)…');
+  onStatus?.(VRM_L('오픈 VRM 아바타 받는 중 · '+label+' (최초 1회 캐시)…','Downloading open VRM avatar · '+label+' (cached once)…'));
   let r=await fetch(url);
   if(!r.ok&&url!==FALLBACK_VRM_URL){
    r=await fetch(FALLBACK_VRM_URL);
   }
-  if(!r.ok)throw new Error('VRM 다운로드 실패: HTTP '+r.status);
+  if(!r.ok)throw new Error(VRM_L('VRM 다운로드 실패: HTTP ','VRM download failed: HTTP ')+r.status);
   const buf=await r.arrayBuffer();
   if('caches' in window){
    try{(await caches.open(cacheName)).put(url,new Response(buf.slice(0)));}catch{}
@@ -360,9 +361,9 @@ function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
 }
 
 export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect,themeKey,onStatus}){
- onStatus?.('3D VRM 엔진 모듈 불러오는 중…',12);
+ onStatus?.(VRM_L('3D VRM 엔진 모듈 불러오는 중…','Loading 3D VRM engine modules…'),12);
  const {THREE,GLTFLoader,VRM}=await loadDeps();
- onStatus?.('3D VRM 무대 초기화 중…',20);
+ onStatus?.(VRM_L('3D VRM 무대 초기화 중…','Initializing 3D VRM stage…'),20);
  const {VRMLoaderPlugin,VRMUtils}=VRM;
 
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'default',preserveDrawingBuffer:true});
@@ -428,10 +429,10 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   const url=ROLE_VRM_URLS[cfgKey]||ROLE_VRM_URLS[id]||FALLBACK_VRM_URL;
   const startPct=Math.round(22+((idx-1)/total)*74);
   const endPct=Math.round(22+(idx/total)*76);
-  onStatus?.('VRM 라이트 밴드 준비 중 · '+idx+'/'+total,startPct);
+  onStatus?.(VRM_L('VRM 라이트 밴드 준비 중 · ','Preparing VRM Lite band · ')+idx+'/'+total,startPct);
   const buf=(customVrmBuffers[id]||await fetchVrmBytes(url,idx+'/'+total,txt=>onStatus?.(txt,startPct))).slice(0);
   const entry=await loadVrmFromBuffer(buf,id,cfgKey);
-  onStatus?.('VRM 라이트 밴드 준비 중 · '+idx+'/'+total,endPct);
+  onStatus?.(VRM_L('VRM 라이트 밴드 준비 중 · ','Preparing VRM Lite band · ')+idx+'/'+total,endPct);
   members[storeKey]=entry;
   if(id==='vocal')members.vocal=entry;
   return entry;
