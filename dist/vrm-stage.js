@@ -134,7 +134,9 @@ const VRM_TINTS={
 };
 
 export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect,themeKey,onStatus}){
+ onStatus?.('3D VRM 엔진 모듈 불러오는 중…',12);
  const {THREE,GLTFLoader,VRM}=await loadDeps();
+ onStatus?.('3D VRM 무대 초기화 중…',20);
  const {VRMLoaderPlugin,VRMUtils}=VRM;
 
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'default',preserveDrawingBuffer:true});
@@ -198,9 +200,12 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
   if(members[storeKey])return members[storeKey];
   const url=ROLE_VRM_URLS[cfgKey]||ROLE_VRM_URLS[id]||FALLBACK_VRM_URL;
-  onStatus?.('VRM 라이트 밴드 준비 중 · '+idx+'/'+total);
-  const buf=(customVrmBuffers[id]||await fetchVrmBytes(url,idx+'/'+total,onStatus)).slice(0);
+  const startPct=Math.round(22+((idx-1)/total)*74);
+  const endPct=Math.round(22+(idx/total)*76);
+  onStatus?.('VRM 라이트 밴드 준비 중 · '+idx+'/'+total,startPct);
+  const buf=(customVrmBuffers[id]||await fetchVrmBytes(url,idx+'/'+total,txt=>onStatus?.(txt,startPct))).slice(0);
   const entry=await loadVrmFromBuffer(buf,id,cfgKey);
+  onStatus?.('VRM 라이트 밴드 준비 중 · '+idx+'/'+total,endPct);
   members[storeKey]=entry;
   if(id==='vocal')members.vocal=entry;
   return entry;

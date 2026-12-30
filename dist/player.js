@@ -708,11 +708,14 @@ $('stemBtn')?.addEventListener('click',async()=>{
  if(!currentRawAudio||!window.DemucsBridge)return;
  const btn=$('stemBtn'),loadMsg=$('loadMsg');
  btn.disabled=true;
- if(loadMsg){loadMsg.hidden=false;loadMsg.textContent='Demucs-RS WebGPU 준비 중…';}
+ const stemSub='고음질 AI 6-Stem 분리 엔진을 불러오는 중입니다 (최초 1회)';
+ if(window.riffSetLoading)window.riffSetLoading('Demucs-RS WebGPU 준비 중…',5,stemSub);
+ else if(loadMsg){loadMsg.hidden=false;loadMsg.textContent='Demucs-RS WebGPU 준비 중…';}
  try{
   const ctx=resumeAudio();
-  const {stems,model}=await window.DemucsBridge.separateBuffer(currentRawAudio.buffer,ctx,msg=>{
-   if(loadMsg)loadMsg.textContent=msg;
+  const {stems,model}=await window.DemucsBridge.separateBuffer(currentRawAudio.buffer,ctx,(msg,pct)=>{
+   if(window.riffSetLoading)window.riffSetLoading(msg,pct,stemSub);
+   else if(loadMsg)loadMsg.textContent=msg;
    btn.textContent=msg;
   });
   const mapped={};
@@ -728,7 +731,8 @@ $('stemBtn')?.addEventListener('click',async()=>{
   error('AI 스템 분리 실패: '+e.message);
   setStemButtonVisible(true);
  }finally{
-  if(loadMsg)loadMsg.hidden=true;
+  if(window.riffHideLoading)window.riffHideLoading();
+  else if(loadMsg)loadMsg.hidden=true;
  }
 });
 
