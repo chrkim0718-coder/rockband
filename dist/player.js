@@ -19,12 +19,18 @@ const BASE_ROLES=[
  {id:'bass',name:'BASS',ko:'베이스',glyph:'◉',color:'#55a2f6'}
 ];
 
-const EXTRA_ROLES={
- guitar2:{id:'guitar2',name:'RHYTHM GUITAR',ko:'리듬 기타',glyph:'🎸',color:'#ff9466'},
- brass:{id:'brass',name:'BRASS / SAX',ko:'브라스 · 색소폰',glyph:'🎷',color:'#f0c446'},
- strings:{id:'strings',name:'STRINGS',ko:'스트링 · 바이올린',glyph:'🎻',color:'#7cd6c9'},
- synth:{id:'synth',name:'SYNTH',ko:'세컨드 신스',glyph:'🎛️',color:'#d38cff'}
+const EXTRA_PALETTE={
+ guitar:['#ff9466','#ff5e7e','#ffa84c','#ff7452'],
+ keys:['#d38cff','#8da4ff','#6ed4c8','#f0c446','#a78bfa','#67e8f9'],
+ bass:['#38bdf8','#60a5fa','#2dd4bf']
 };
+function makeExtraRole(base,num){
+ const pal=EXTRA_PALETTE[base]||EXTRA_PALETTE.keys;
+ const color=pal[(num-2)%pal.length];
+ if(base==='guitar')return {id:'guitar'+num,name:'GUITAR '+num,ko:'기타 '+num,glyph:'🎸',color};
+ if(base==='bass')return {id:'bass'+num,name:'BASS '+num,ko:'베이스 '+num,glyph:'◉',color};
+ return {id:'keys'+num,name:'KEYBOARD '+num,ko:'키보드 '+num,glyph:'🎹',color};
+}
 
 let activeRoles=[...BASE_ROLES];
 let partRoleMap=new Map();
@@ -238,34 +244,73 @@ function createChromaDetector(){
 let midiChroma=createChromaDetector();
 
 function classifyParts(parts){
- const map=new Map(),extras=new Set(),guitarParts=[],keyParts=[],synthParts=[];
+ const map=new Map(),vocalParts=[],guitarParts=[],bassParts=[],keyParts=[];
+ const isVocalName=s=>/vocal|voice|sing|melody|lyric|choir|vox|lead\s*mel|보컬|노래|멜로디|가창/i.test(s||'');
+ const isGuitarName=s=>/guitar|gtr|기타/i.test(s||'');
+ const isBassName=s=>/bass|베이스/i.test(s||'');
+
  for(const p of parts){
   if(p.drums){map.set(p.id,'drums');continue;}
-  const pr=p.program;
-  if(pr>=32&&pr<=39)map.set(p.id,'bass');
-  else if(pr>=24&&pr<=31)guitarParts.push(p);
-  else if((pr>=52&&pr<=54)||pr===85)map.set(p.id,'vocal');
-  else if(pr>=56&&pr<=79){map.set(p.id,'brass');extras.add('brass');}
-  else if(pr>=40&&pr<=51){map.set(p.id,'strings');extras.add('strings');}
-  else if(pr<=23)keyParts.push(p);
-  else if(pr>=80&&pr<=103)synthParts.push(p);
-  else guitarParts.push(p);
+  const pr=p.program,nm=p.name||'';
+  if(isVocalName(nm)||(pr>=52&&pr<=54)||pr===85)vocalParts.push(p);
+  else if((pr>=32&&pr<=39)||isBassName(nm))bassParts.push(p);
+  else if((pr>=24&&pr<=31)||isGuitarName(nm))guitarParts.push(p);
+  else keyParts.push(p);
  }
- guitarParts.sort((a,b)=>b.notes.length-a.notes.length);
- guitarParts.forEach((p,i)=>{if(i===0)map.set(p.id,'guitar');else{map.set(p.id,'guitar2');extras.add('guitar2');}});
- if(keyParts.length&&synthParts.length){
-  for(const p of keyParts)map.set(p.id,'keys');
-  for(const p of synthParts)map.set(p.id,'synth');
-  extras.add('synth');
- }else if(keyParts.length){
-  keyParts.sort((a,b)=>b.notes.length-a.notes.length);
-  keyParts.forEach((p,i)=>{if(i===0)map.set(p.id,'keys');else{map.set(p.id,'synth');extras.add('synth');}});
- }else if(synthParts.length){
-  synthParts.sort((a,b)=>b.notes.length-a.notes.length);
-  synthParts.forEach((p,i)=>{if(i===0)map.set(p.id,'keys');else{map.set(p.id,'synth');extras.add('synth');}});
+
+ // If MIDI has no explicit vocal track, promote the most vocal-like monophonic melody track so the vocalist sings!
+ if(!vocalParts.length){
+  const pool=[...keyParts,...guitarParts];
+  if(pool.length>=2){
+   let best=null,bestScore=-1;
+   for(const p of pool){
+    if(p.notes.length<12)continue;
+    const pitches=p.notes.map(n=>n.n).sort((a,b)=>a-b);
+    const med=pitches[Math.floor(pitches.length/2)];
+    if(med<54||med>84)continue;
+    // Measure monophony (ratio of unique onset times to total notes; 1.0 = pure single-line melody)
+    let soloOnsets=0,prevT=-1;
+    for(const n of p.notes){if(n.time-prevT>.03){soloOnsets++;prevT=n.time;}}
+    const mono=soloOnsets/Math.max(1,p.notes.length);
+    if(mono<.72)continue;
+    // Prefer lead/wind/synth-lead/melodic programs (56-87) or vocal-range monophonic lines
+    const prBonus=(p.program>=56&&p.program<=87)?2.0:(p.program<=7?1.2:0.8);
+    const pitchFit=1-Math.abs(med-68)/22;
+    const score=mono*2.5+prBonus+pitchFit+Math.min(1,p.notes.length/120);
+    if(score>bestScore){bestScore=score;best=p;}
+   }
+   if(best){
+    vocalParts.push(best);
+    const ki=keyParts.indexOf(best);if(ki>=0)keyParts.splice(ki,1);
+    const gi=guitarParts.indexOf(best);if(gi>=0)guitarParts.splice(gi,1);
+   }
+  }
  }
- const roles=[...BASE_ROLES];
- for(const id of ['guitar2','brass','strings','synth'])if(extras.has(id))roles.push(EXTRA_ROLES[id]);
+
+ for(const p of vocalParts)map.set(p.id,'vocal');
+
+ const MAX_STAGE_MEMBERS=12;
+ const extras=[];
+ const assignGroup=(list,baseId)=>{
+  list.sort((a,b)=>b.notes.length-a.notes.length);
+  list.forEach((p,i)=>{
+   if(i===0){map.set(p.id,baseId);return;}
+   if(BASE_ROLES.length+extras.length<MAX_STAGE_MEMBERS){
+    const role=makeExtraRole(baseId,i+1);
+    extras.push(role);
+    map.set(p.id,role.id);
+   }else{
+    const sameExtras=extras.filter(r=>r.id.startsWith(baseId));
+    map.set(p.id,sameExtras.length?sameExtras[(i-1)%sameExtras.length].id:baseId);
+   }
+  });
+ };
+
+ assignGroup(guitarParts,'guitar');
+ assignGroup(keyParts,'keys');
+ assignGroup(bassParts,'bass');
+
+ const roles=[...BASE_ROLES,...extras];
  return {roles,map};
 }
 
@@ -365,20 +410,24 @@ function createAudioBandPlayer(audioBuffer){
   const ctx=resumeAudio();if(!ctx)throw Error('오디오를 사용할 수 없습니다.');
   if(!gain){
    gain=ctx.createGain();gain.gain.value=volume;
+   gain.connect(ctx.destination);
+   const rec=getRecordDest();if(rec)gain.connect(rec);
+   // Pre-fader analysers so turning down the volume slider never kills vocal/instrument detection!
    analyser=ctx.createAnalyser();analyser.fftSize=fftSize;analyser.smoothingTimeConstant=.72;
-   gain.connect(analyser).connect(ctx.destination);
-   // Side-channel (L - R) analyser to distinguish centered Vocals from wide stereo Synths/Guitars!
    const split=ctx.createChannelSplitter(2),inv=ctx.createGain();inv.gain.value=-1;
    sideAnalyser=ctx.createAnalyser();sideAnalyser.fftSize=fftSize;sideAnalyser.smoothingTimeConstant=.72;
-   gain.connect(split);split.connect(sideAnalyser,0);split.connect(inv,1);inv.connect(sideAnalyser);
-   const rec=getRecordDest();if(rec)gain.connect(rec);
+   split.connect(sideAnalyser,0);split.connect(inv,1);inv.connect(sideAnalyser);
+   analyser._split=split;
    freqData=new Uint8Array(analyser.frequencyBinCount);
    sideData=new Uint8Array(sideAnalyser.frequencyBinCount);
    floatData=new Float32Array(analyser.frequencyBinCount);
    prevBins=new Float32Array(analyser.frequencyBinCount);
   }
   stopNode();
-  source=ctx.createBufferSource();source.buffer=audioBuffer;source.playbackRate.value=rate;source.connect(gain);
+  source=ctx.createBufferSource();source.buffer=audioBuffer;source.playbackRate.value=rate;
+  source.connect(gain);
+  source.connect(analyser);
+  source.connect(analyser._split);
   startedAt=ctx.currentTime;source.start(startedAt,offset);playing=true;finished=false;setVolume();
  }
  function pause(){offset=state().time;playing=false;stopNode();}
@@ -444,9 +493,9 @@ function createAudioBandPlayer(audioBuffer){
   // 5. Vocal: balanced Mid/Side + formant gate (stays closed in STANDBY & quiet intros, opens cleanly when singing!)
   const fm=formant(floatData,binHz,dt);
   const centerRatio=vocMid.avg/(vocSide.avg+.03);
-  const vocRaw=(vocMid.avg>.17&&centerRatio>1.05&&fm.level>.22)?Math.min(1,Math.max(fm.level*.9,(vocMid.avg-.14)*2.4)):0;
-  vocSmooth+=(vocRaw-vocSmooth)*(1-Math.exp(-dt*(vocRaw>vocSmooth?12:18)));
-  if(vocSmooth>.12){
+  const vocRaw=(vocMid.avg>.11&&centerRatio>.75&&fm.level>.14)?Math.min(1,Math.max(fm.level*.95,(vocMid.avg-.09)*2.5)):0;
+  vocSmooth+=(vocRaw-vocSmooth)*(1-Math.exp(-dt*(vocRaw>vocSmooth?12:16)));
+  if(vocSmooth>.07){
    roles.vocal.mouth=fm.expr;
    const vNote=hzToMidi(vocMid.peakHz,55,81);
    const ev={n:vNote,time:t,duration:.2,velocity:105,age:0,hit:Math.min(1,vocMid.flux*9+.25)};
@@ -760,7 +809,7 @@ function snapshot(){
  for(const r of activeRoles)roles[r.id]={energy:0,note:null,hit:0,notes:[],recent:[],mouth:null};
  if(s.playing&&score){
   for(const p of score.concert.parts){
-   const rid=partRoleMap.get(p.id)||'guitar';
+   const rid=partRoleMap.get(p.id)||'keys';
    const data=roles[rid];if(!data)continue;
    const idx=latestIdx(p.notes,s.time);
    for(let k=idx-1;k>=0&&k>=idx-36;k--){
@@ -779,12 +828,11 @@ function snapshot(){
  }
  let chord=null;
  if(s.playing){
-  const harmNotes=[...(roles.guitar?.notes||[]),...(roles.guitar2?.notes||[]),...(roles.keys?.notes||[])].map(x=>x.n);
+  const harmNotes=activeRoles.filter(r=>r.id.startsWith('guitar')||r.id.startsWith('keys')).flatMap(r=>roles[r.id]?.notes||[]).map(x=>x.n);
   const bassRoot=roles.bass?.note?.n??null;
   if(harmNotes.length||bassRoot!=null){
    chord=midiChroma.fromNotes(harmNotes,bassRoot,.05);
-   if(chord&&roles.guitar)roles.guitar.chord=chord;
-   if(chord&&roles.guitar2)roles.guitar2.chord=chord;
+   if(chord){for(const r of activeRoles)if(r.id.startsWith('guitar')&&roles[r.id])roles[r.id].chord=chord;}
   }
  }
  return {...s,roles,chord,roleIds:activeRoles.map(r=>r.id),bpm,beatPhase,duration:score?.concert.duration||0};

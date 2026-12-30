@@ -68,7 +68,7 @@ function parseMidi(buffer){
  for(const changes of programChanges)changes.sort((a,b)=>a.tick-b.tick||a.order-b.order);
  for(const n of rawAll){if(n.channel===9)continue;const changes=programChanges[n.channel];let lo=0,hi=changes.length;while(lo<hi){const m=(lo+hi)>>1,e=changes[m];if(e.tick<n.start||(e.tick===n.start&&e.order<n.order))lo=m+1;else hi=m;}if(lo)n.program=changes[lo-1].program;}
  const concertMap=new Map();let concertDuration=0;
- for(const n of rawAll){const id=n.channel===9?'drums':'gm-'+n.program;let part=concertMap.get(id);if(!part){part={id,program:n.channel===9?-1:n.program,drums:n.channel===9,notes:[],channels:[]};concertMap.set(id,part);}if(!part.channels.includes(n.channel))part.channels.push(n.channel);
+ for(const n of rawAll){const id=n.channel===9?'drums':('tr-'+n.track+'-gm-'+n.program);let part=concertMap.get(id);if(!part){part={id,program:n.channel===9?-1:n.program,drums:n.channel===9,track:n.track,name:trackInfo[n.track]?.name||'',notes:[],channels:[]};concertMap.set(id,part);}if(!part.channels.includes(n.channel))part.channels.push(n.channel);
   const start=sec(n.start),duration=Math.max(.015,sec(n.end)-start),soundDuration=Math.max(duration,sec(n.soundEnd)-start);part.notes.push({n:n.pitch,time:start,duration,soundDuration,velocity:n.velocity,volume:n.volume,expression:n.expression,pan:n.pan,channel:n.channel,track:n.track});concertDuration=Math.max(concertDuration,start+soundDuration);
  }
  const concertParts=[...concertMap.values()].sort((a,b)=>a.drums-b.drums||a.program-b.program);

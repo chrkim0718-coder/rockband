@@ -142,6 +142,66 @@ const picks={
  synth:[262,104,-22]
 };
 
+function roleBaseType(id){
+ if(id==='synth')return 'keys';
+ return id.replace(/\d+$/,'');
+}
+
+const EXTRA_GUITAR_SLOTS=[[-158,0,-98,.16],[-278,0,-48,.30],[-240,0,-138,.22],[-332,0,18,.38],[-315,0,-122,.28]];
+const EXTRA_KEYS_SLOTS=[[268,0,-64,-.52],[168,0,-104,-.34],[326,0,10,-.66],[296,0,-148,-.52],[226,0,-166,-.40],[366,0,-82,-.62]];
+const EXTRA_BASS_SLOTS=[[-48,0,-118,.08],[-195,0,-158,.18],[-118,0,-168,.12]];
+const EXTRA_OUTFIT_COLORS=[0x2c243a,0x22303c,0x35252b,0x24332a,0x2e2a24,0x282738,0x382a22];
+const EXTRA_HAIR_STYLES_F=['bob','long','pony'];
+const EXTRA_HAIR_STYLES_M=['swept','crop','curly'];
+
+function ensureRoleMeta(id){
+ if(locations[id]&&stances[id]&&configs[id]&&picks[id]&&perf[id])return;
+ const base=roleBaseType(id);
+ const num=Math.max(2,parseInt(id.replace(/^\D+/,''),10)||2);
+ const slotIdx=num-2;
+ if(!locations[id]){
+  const slots=base==='guitar'?EXTRA_GUITAR_SLOTS:base==='bass'?EXTRA_BASS_SLOTS:EXTRA_KEYS_SLOTS;
+  const s=slots[slotIdx]||[
+   (base==='keys'?1:-1)*(310+slotIdx*46),
+   0,
+   -80-(slotIdx%2)*68,
+   base==='keys'?-.58:.32
+  ];
+  locations[id]=[s[0],s[1],s[2]];
+  if(!stances[id]){
+   stances[id]={
+    yaw:s[3],
+    hips:[0,base==='keys'?-2:-3.5,0],
+    feet:base==='keys'?{l:[12,0,-3],r:[-12,0,5]}:{l:[16,0,-4],r:[-16,0,8]}
+   };
+  }
+ }
+ if(!stances[id])stances[id]={yaw:base==='keys'?-.48:.22,hips:[0,-2.5,0],feet:{l:[14,0,-4],r:[-14,0,6]}};
+ if(!picks[id]){
+  const [x,,z]=locations[id];
+  picks[id]=[x,base==='keys'?104:106,z+28];
+ }
+ if(!configs[id]){
+  const tpl=configs[base]||configs.keys;
+  const isF=(base==='keys')?(num%2===0):(num%3===0);
+  const cIdx=(num*3+(base==='keys'?1:2))%EXTRA_OUTFIT_COLORS.length;
+  configs[id]={
+   ...tpl,
+   sex:isF?'f':'m',
+   height:isF?164+(num%5):176+(num%6),
+   shirt:EXTRA_OUTFIT_COLORS[cIdx],
+   shirt2:0xd8d5ce,
+   hairStyle:(isF?EXTRA_HAIR_STYLES_F:EXTRA_HAIR_STYLES_M)[num%3],
+   seed:1200+num*113+(base==='keys'?17:41)
+  };
+ }
+ if(!perf[id]){
+  if(base==='guitar')perf[id]={fret:3,str:2,strumDir:1,lastTime:-1,lastStrumAt:-1,pickY:0};
+  else if(base==='bass')perf[id]={fret:3,str:1,lastTime:-1,lastStrumAt:-1,pickY:0};
+  else perf[id]={lx:0,lz:0,rx:0,rz:0,init:false};
+ }
+}
+
 const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme'),vrmWrap=document.getElementById('vrmWrap'),vrmFile=document.getElementById('vrmFile');
 let current='lite',hi=null,highLoading=false,low=null,vrmStage=null,vrmLoading=false,softwareFallback=false;
 const BG_THEMES={
@@ -585,11 +645,20 @@ function stageSet(T,scene){
  }
 
  // Dynamic instrument factory for MIDI-expanded roles
+ const EXTRA_GUITAR_COLORS=[0xc97b36,0x2a6f8e,0x6e3580,0x2f7a4d,0xb84a29];
+ const EXTRA_BASS_COLORS=[0x2e6478,0x4c2d5e,0x285943];
  function ensureInstrument(id){
+  ensureRoleMeta(id);
   if(instrument[id])return instrument[id];
   const [x,y,z]=locations[id];
-  if(id==='guitar2'){
-   instrument.guitar2=buildGuitar('guitar2',0xc97b36,false);
+  const base=roleBaseType(id);
+  const num=Math.max(2,parseInt(id.replace(/^\D+/,''),10)||2);
+  if(base==='guitar'){
+   instrument[id]=buildGuitar(id,EXTRA_GUITAR_COLORS[(num-2)%EXTRA_GUITAR_COLORS.length],false);
+  }else if(base==='bass'){
+   instrument[id]=buildGuitar(id,EXTRA_BASS_COLORS[(num-2)%EXTRA_BASS_COLORS.length],true);
+  }else if(base==='keys'){
+   instrument[id]=buildKeyboard(id,36,84,false);
   }else if(id==='brass'){
    const bg=new T.Group();bg.position.set(x+4,124,z+22);grp.add(bg);
    bar([0,24,-10],[0,18,0],1.2,brass,bg);
@@ -609,8 +678,6 @@ function stageSet(T,scene){
    const bow=mesh(new T.CylinderGeometry(.28,.34,62,8),mat(0x6b3a1d,.45,.05),0,0,0,grp);
    vg.updateMatrixWorld(true);
    instrument.strings={g:vg,bow};
-  }else if(id==='synth'){
-   instrument.synth=buildKeyboard('synth',36,84,false);
   }
   return instrument[id];
  }
@@ -644,10 +711,12 @@ function localToWorld(T,obj,lx,ly,lz){
 }
 
 function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
+ ensureRoleMeta(id);
+ const base=roleBaseType(id);
  const [x,y,z]=locations[id],hit=data?.hit||0,energy=data?.energy||0;
  const notes=data?.notes||[],recent=data?.recent||[];
 
- if(id==='vocal'){
+ if(base==='vocal'){
   // Adjust mic height automatically for male (178cm) vs female (167cm) vocalist
   const micYOff=vocalSex==='m'?8:0;
   if(set.instrument.vocal?.g)set.instrument.vocal.g.position.y=micYOff;
@@ -658,17 +727,18 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   };
  }
 
- if(id==='guitar'||id==='guitar2'||id==='bass'){
+ if(base==='guitar'||base==='bass'){
   const inst=set.ensureInstrument(id),st=perf[id];
-  const tuning=id==='bass'?BASS_TUNING:GUITAR_TUNING;
+  const isBass=base==='bass';
+  const tuning=isBass?BASS_TUNING:GUITAR_TUNING;
   const v=solveFretboardVoicing(notes,tuning,st.fret);
-  const targetFret=(id!=='bass'&&v.isChord&&data?.chord)?data.chord.fret:v.fret;
+  const targetFret=(!isBass&&v.isChord&&data?.chord)?data.chord.fret:v.fret;
   const k=1-Math.exp(-dt*18);
   st.fret=lerp(st.fret,targetFret,k);
   st.str=lerp(st.str,v.str,k);
 
   // Subtle dynamic rock-tilt ONLY when this guitar/bass is actually playing
-  const baseZ=id==='bass'?.46:.40;
+  const baseZ=isBass?.46:.40;
   const rockTilt=playing&&energy>.10?Math.sin(beat*Math.PI*2)*.035*energy:0;
   inst.g.rotation.z=baseZ+rockTilt;
   inst.g.updateMatrixWorld(true);
@@ -677,7 +747,7 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   const strY=((inst.nStrings-1)/2-st.str)*(inst.neckW*.72/(inst.nStrings-1));
   const lWorld=localToWorld(T,inst.g,fretX,strY-1.5,5.5);
 
-  let targetPickY=strY,pickX=id==='bass'?0:-4.5;
+  let targetPickY=strY,pickX=isBass?0:-4.5;
   if(playing&&energy>.10&&notes.length){
    const newest=notes[0];
    // Enforce minimum 0.22s strum interval so continuous MP3 frames never flip-flop strumDir 30x/sec!
@@ -698,10 +768,10 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   st.pickY=lerp(st.pickY??0,targetPickY,1-Math.exp(-dt*14));
   const rWorld=localToWorld(T,inst.g,pickX,st.pickY,6.5);
   // Real per-chord individual finger pose (Open C/G/Em, Major/Minor Barre, Power Chord, Lead)
-  const lhPose=id==='bass'?'grip':(v.isChord&&data?.chord?.form)?data.chord.form:(v.isChord?'chord_power':'pinch');
+  const lhPose=isBass?'grip':(v.isChord&&data?.chord?.form)?data.chord.form:(v.isChord?'chord_power':'pinch');
   return {
    l:lWorld,r:rWorld,
-   lh:lhPose,rh:id==='bass'?'relaxed':'pinch',
+   lh:lhPose,rh:isBass?'relaxed':'pinch',
    lPalm:[0,1,.2],rPalm:[0,0,-1]
   };
  }
@@ -737,7 +807,7 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   return {l:lWorld,r:rWorld,lh:'grip',rh:'pinch',lPalm:[0,1,0],rPalm:[0,-1,0]};
  }
 
- if(id==='keys'||id==='synth'){
+ if(base==='keys'){
   const inst=set.ensureInstrument(id),st=perf[id];
   const minKey=inst.minKey,maxKey=inst.maxKey;
   const activeSet=new Set(notes.map(n=>clamp(n.n,minKey,maxKey)));
@@ -1011,8 +1081,9 @@ function camGoal(mode,s,dt){
   return {p:[0,184+extra*6,Math.max(595+extra*35,(950+extra*45)/Math.max(1.05,vp.clientWidth/vp.clientHeight))],look:[0,108,-16],label:L('WIDE SHOT · 마우스로 회전·확대 가능','WIDE SHOT · Drag to Orbit · Scroll to Zoom')};
  }
  const p=picks[r]||picks.vocal;
+ const rBase=roleBaseType(r);
  const isSolo=!!tag;
- const dx=r==='vocal'?20:r==='guitar'||r==='guitar2'||r==='brass'?(isSolo?-42:-52):r==='bass'?-44:r==='drums'?(isSolo?-24:-30):48;
+ const dx=rBase==='vocal'?20:rBase==='guitar'||r==='brass'?(isSolo?-42:-52):rBase==='bass'?-44:rBase==='drums'?(isSolo?-24:-30):48;
  const dz=r==='vocal'||r==='brass'||r==='strings'?215:r==='keys'||r==='synth'?(isSolo?215:240):r==='drums'?(isSolo?215:250):(isSolo?210:260);
  const dy=r==='vocal'||r==='brass'||r==='strings'?24:r==='keys'||r==='synth'?54:r==='drums'?48:46;
  return {p:[p[0]+dx,p[1]+dy,p[2]+dz],look:[p[0],p[1]+(r==='vocal'||r==='brass'||r==='strings'?10:6),p[2]],label:tag?(tag+' · CLOSE-UP'):(r.toUpperCase()+' CLOSE-UP')};
@@ -1318,20 +1389,20 @@ async function setupHi(){
       p[P.spine_twist1]+=(soloFeel?.26:-.14)*Math.sin(s.time*1.85)*activeE;
       p[P.neck_bend]+=.14*beatSin*activeE+(soloFeel?-.08:.06)*activeE;
       p[P.head_bend]+=headBang+(d.hit||0)*.08;
-     }else if(id==='guitar2'){
-      // Rhythm Guitarist: distinct opposite-phase groove, upbeat shoulder strum bounce & casual lean
-      const altPhase=Math.sin(s.time*(s.bpm/60)*Math.PI+2.1);
-      const altBeat=Math.sin(beatRad+1.4);
+     }else if(id!=='guitar'&&roleBaseType(id)==='guitar'){
+      // Rhythm / Extra Guitarist: distinct opposite-phase groove, upbeat shoulder strum bounce & casual lean
+      const altPhase=Math.sin(s.time*(s.bpm/60)*Math.PI+2.1+idx);
+      const altBeat=Math.sin(beatRad+1.4+idx*.5);
       p[0]+=altPhase*.48*activeE;
       p[1]-=beatBounce*.30*activeE;
       p[P.spine_bend0]+=.06*activeE+.05*altBeat*activeE;
       p[P.spine_lean0]+=altPhase*.11*activeE;
-      p[P.spine_twist1]+=.16*Math.sin(s.time*1.25+2.0)*activeE;
+      p[P.spine_twist1]+=.16*Math.sin(s.time*1.25+2.0+idx)*activeE;
       p[P.head_bend]+=.13*altBeat*activeE;
       if(P.head_lean!==undefined)p[P.head_lean]+=altPhase*.08*activeE;
-     }else if(id==='bass'){
+     }else if(roleBaseType(id)==='bass'){
       // Bassist: laid-back, tall, deep-pocket cool groove — OPPOSITE phase & half-speed sway from guitarist (never mirrored!)
-      const slowGroove=Math.sin(s.time*(s.bpm/120)*Math.PI+1.9);
+      const slowGroove=Math.sin(s.time*(s.bpm/120)*Math.PI+1.9+idx*.4);
       const pocketKick=Math.max(kickP,Math.pow(Math.max(0,-beatSin),2)*activeE*.7);
       p[0]+=-slowGroove*.55*activeE;
       p[1]-=pocketKick*.52*activeE;
@@ -1342,7 +1413,7 @@ async function setupHi(){
       p[P.neck_bend]+=.05*pocketKick;
       p[P.head_bend]+=.12*pocketKick;
       if(P.head_lean!==undefined)p[P.head_lean]+=-slowGroove*.10*activeE;
-     }else if(id==='keys'||id==='synth'){
+     }else if(roleBaseType(id)==='keys'){
       // Expressive virtuoso keyboardist: wide musical body sway across octaves, head-groove & shoulder bounce!
       const regLean=clamp((perf[id].rx+perf[id].lx)/100,-.6,.6);
       p[0]+=halfSin*.35*activeE;
@@ -1393,6 +1464,7 @@ window.addEventListener('riff-lineup',e=>{
  if(!ids||!ids.length)return;
  roleIds=[...ids];
  vocalSex=vSex;
+ for(const id of roleIds)ensureRoleMeta(id);
  if(hi)hi.syncLineup(roleIds,vocalSex).catch(err=>console.error(err));
  if(vrmStage)vrmStage.syncLineup(roleIds,vocalSex).catch(err=>console.error(err)).finally(()=>{if(!vrmLoading&&!highLoading)hideLoad();});
  if(low)low.syncLineup(roleIds);
@@ -1412,7 +1484,7 @@ async function switchToLite(msg){
   try{
    const {createVrmLiteStage}=await import('./vrm-stage.js');
    vrmStage=await createVrmLiteStage({
-    canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect:R,
+    canvas,vp,stageSet,locations,stances,configs,ensureRoleMeta,roleBaseType,updateAndGetTargets,camGoal,cameraStep,badge,camSelect:R,
     themeKey:bgSelect?.value||'rehearsal',
     onStatus:(txt,pct)=>{setLoad(txt,pct,vrmSub);}
    });

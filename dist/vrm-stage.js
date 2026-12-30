@@ -20,6 +20,23 @@ const ROLE_VRM_URLS={
  synth:VROID_BASE+'beta/Victoria_Rubin.vrm'
 };
 
+const VRM_POOL=[
+ VROID_BASE+'beta/Vita.vrm',
+ VROID_BASE+'beta/Victoria_Rubin.vrm',
+ VROID_BASE+'beta/Vivi.vrm',
+ VROID_BASE+'beta/Sendagaya_Shino.vrm',
+ VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+ VROID_BASE+'stable/AvatarSample_B.vrm',
+ VROID_BASE+'stable/AvatarSample_C.vrm',
+ VROID_BASE+'stable/AvatarSample_A.vrm',
+ FALLBACK_VRM_URL
+];
+function vrmUrlForRole(id,cfgKey){
+ if(ROLE_VRM_URLS[cfgKey])return ROLE_VRM_URLS[cfgKey];
+ if(ROLE_VRM_URLS[id])return ROLE_VRM_URLS[id];
+ let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;
+ return VRM_POOL[h%VRM_POOL.length];
+}
 let depsPromise=null;
 const vrmUrlCache=new Map();
 
@@ -360,7 +377,8 @@ function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
  lerpBone(pfx+'ThumbDistal',0,0,sgn*thumb[2]);
 }
 
-export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,configs,updateAndGetTargets,camGoal,cameraStep,badge,camSelect,themeKey,onStatus}){
+export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,configs,ensureRoleMeta,roleBaseType,updateAndGetTargets,camGoal,cameraStep,badge,camSelect,themeKey,onStatus}){
+ const baseOf=id=>roleBaseType?roleBaseType(id):(id==='synth'?'keys':id.replace(/\d+$/,''));
  onStatus?.(VRM_L('3D VRM 엔진 모듈 불러오는 중…','Loading 3D VRM engine modules…'),12);
  const {THREE,GLTFLoader,VRM}=await loadDeps();
  onStatus?.(VRM_L('3D VRM 무대 초기화 중…','Initializing 3D VRM stage…'),20);
@@ -424,9 +442,10 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
  }
 
  async function spawnVrmMember(id,idx,total,cfgKey=id){
+  ensureRoleMeta?.(id);
   const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
   if(members[storeKey])return members[storeKey];
-  const url=ROLE_VRM_URLS[cfgKey]||ROLE_VRM_URLS[id]||FALLBACK_VRM_URL;
+  const url=vrmUrlForRole(id,cfgKey);
   const startPct=Math.round(22+((idx-1)/total)*74);
   const endPct=Math.round(22+(idx/total)*76);
   onStatus?.(VRM_L('VRM 라이트 밴드 준비 중 · ','Preparing VRM Lite band · ')+idx+'/'+total,startPct);
@@ -451,9 +470,10 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
     const total=missing.length;
     onStatus?.(VRM_L('VRM 아바타 불러오는 중 · 0/','Loading VRM avatars · 0/')+total,24);
     const prefetched=await Promise.all(missing.map(async id=>{
+     ensureRoleMeta?.(id);
      set.ensureInstrument(id);
      const cfgKey=id==='vocal'?(vocalSex==='m'?'vocal_m':'vocal'):id;
-     const url=ROLE_VRM_URLS[cfgKey]||ROLE_VRM_URLS[id]||FALLBACK_VRM_URL;
+     const url=vrmUrlForRole(id,cfgKey);
      const buf=customVrmBuffers[id]||await fetchVrmBytes(url,id);
      fetchedCount++;
      onStatus?.(VRM_L('VRM 아바타 준비 중 · ','Preparing VRM avatars · ')+fetchedCount+'/'+total,Math.round(24+(fetchedCount/total)*36));
@@ -512,12 +532,13 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
  function poseVrm(id,entry,tar,d,s,dt,bandE){
   const {vrm}=entry,hum=vrm.humanoid;if(!hum)return;
   const b=n=>hum.getNormalizedBoneNode(n);
+  const base=baseOf(id);
   const st=stances[id]||{yaw:0};
   // Smooth energy to prevent jerky VRM head/hair snapping on rapid MP3 fluctuations
   const rawE=s.playing?(d?.energy||0):0;
-  entry.smoothE=(entry.smoothE??0)+(rawE-(entry.smoothE??0))*(1-Math.exp(-dt*6));
+  entry.smoothE=(entry.smoothE??0)+(rawE-(entry.smoothE??0))*(1-Math.exp(-dt*8));
   const playE=entry.smoothE;
-  const isPlayingPart=playE>.10;
+  const isPlayingPart=playE>.06;
   const beatRad=s.beatPhase*Math.PI*2;
   const beatSin=Math.sin(beatRad),beatBounce=Math.max(0,beatSin);
   const halfSin=Math.sin(s.time*(s.bpm/60)*Math.PI);
@@ -538,7 +559,7 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   if(lLA)lLA.rotation.y=.18;
   if(rLA)rLA.rotation.y=-.18;
 
-  if(id==='drums'){
+  if(base==='drums'){
    // Seated behind drum kit
    if(hips)hips.position.y=.72;
    if(lUL){lUL.rotation.x=1.25;lUL.rotation.z=.22;}
@@ -547,27 +568,27 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    if(rLL)rLL.rotation.x=-1.30;
   }else{
    // Wide rock-band standing stance
-   const spread=id==='guitar'||id==='bass'?.16:.10;
+   const spread=base==='guitar'||base==='bass'?.16:.10;
    if(lUL)lUL.rotation.z=spread;
    if(rUL)rUL.rotation.z=-spread;
   }
 
   // Smooth, stylish live motions (strictly active-only, damped so hair & torso never jitter!)
   if(s.playing&&isPlayingPart){
-   if(id==='guitar'){
+   if(base==='guitar'){
     if(spine){spine.rotation.x=.09*playE+.04*beatSin*playE;spine.rotation.z=halfSin*.055*playE;}
     if(head)head.rotation.x=.11*beatSin*playE;
-   }else if(id==='bass'){
+   }else if(base==='bass'){
     const slow=Math.sin(s.time*(s.bpm/120)*Math.PI+1.9);
     if(spine){spine.rotation.x=-.03*playE;spine.rotation.z=-slow*.06*playE;}
     if(head)head.rotation.x=.08*beatBounce*playE;
-   }else if(id==='drums'){
+   }else if(base==='drums'){
     if(spine){spine.rotation.x=.08+.06*beatSin*playE;spine.rotation.y=halfSin*.10*playE;}
     if(head)head.rotation.x=.14*beatSin*playE;
-   }else if(id==='keys'||id==='synth'){
+   }else if(base==='keys'){
     if(spine){spine.rotation.x=.06+.04*beatSin*playE;spine.rotation.z=halfSin*.07*playE;}
     if(head)head.rotation.x=.10*beatSin*playE;
-   }else if(id==='vocal'){
+   }else if(base==='vocal'){
     const vPitch=d.notes?.length?d.notes[0].n:64;
     const highReg=Math.max(0,Math.min(1,(vPitch-69)/11))*playE;
     if(spine){spine.rotation.x=.03*playE-.07*highReg;spine.rotation.z=Math.sin(s.time*1.2)*.04*playE;}
@@ -587,12 +608,12 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   if(tar?.r)solveVrmArmIK(THREE,vrm,'r',tar.r,rPole);
 
   // Detailed per-instrument wrist & 5-finger articulation (guitar chords/riffs, bass pluck, piano keys, drum grip, vocal mic)
-  const lhPose=tar?.lh||(id==='vocal'&&isPlayingPart?'vocal_express':'relaxed');
-  const rhPose=id==='bass'?'bass_pluck':(id==='guitar'||id==='guitar2')?'pick':(tar?.rh||'relaxed');
-  applyVrmHandArticulation(entry,hum,id,'l',lhPose,d,s,dt,playE);
-  applyVrmHandArticulation(entry,hum,id,'r',rhPose,d,s,dt,playE);
+  const lhPose=tar?.lh||(base==='vocal'&&isPlayingPart?'vocal_express':'relaxed');
+  const rhPose=base==='bass'?'bass_pluck':base==='guitar'?'pick':(tar?.rh||'relaxed');
+  applyVrmHandArticulation(entry,hum,base,'l',lhPose,d,s,dt,playE);
+  applyVrmHandArticulation(entry,hum,base,'r',rhPose,d,s,dt,playE);
 
-  // VRM Expressions: natural blinking + vocal formant lip-sync (aa, ih, ou, ee, oh)
+  // VRM Expressions: natural blinking + vocal formant/MIDI lip-sync (aa, ih, ou, ee, oh)
   const em=vrm.expressionManager;
   if(em){
    // Blink
@@ -601,18 +622,27 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    if(entry.blinkT>=0){entry.blinkT+=dt;bl=entry.blinkT<.08?entry.blinkT/.08:entry.blinkT<.12?1:Math.max(0,1-(entry.blinkT-.12)/.14);if(entry.blinkT>.26)entry.blinkT=-1;}
    em.setValue('blink',bl);
 
-   if(id==='vocal'){
-    if(!s.playing||playE<=.12){
+   if(base==='vocal'){
+    const activeSing=s.playing&&(playE>.05||(d?.notes?.length>0));
+    if(!activeSing){
      for(const v of ['aa','ih','ou','ee','oh'])em.setValue(v,0);
     }else if(d?.mouth){
-     em.setValue('aa',Math.min(1,(d.mouth.jawDrop||0)*1.45+playE*.15));
-     em.setValue('ou',Math.min(1,(d.mouth.lipPucker||0)*1.2));
-     em.setValue('oh',Math.min(1,(d.mouth.lipFunneler||0)*1.2));
-     em.setValue('ee',Math.min(1,(d.mouth.lipStretcher||0)*1.1));
-     em.setValue('ih',Math.min(1,(d.mouth.lipCornerPuller||0)*1.0));
+     const eBoost=Math.max(playE,.25);
+     em.setValue('aa',Math.min(1,(d.mouth.jawDrop||0)*1.65+eBoost*.25));
+     em.setValue('ou',Math.min(1,(d.mouth.lipPucker||0)*1.3));
+     em.setValue('oh',Math.min(1,(d.mouth.lipFunneler||0)*1.3));
+     em.setValue('ee',Math.min(1,(d.mouth.lipStretcher||0)*1.2));
+     em.setValue('ih',Math.min(1,(d.mouth.lipCornerPuller||0)*1.1));
     }else{
-     em.setValue('aa',Math.min(1,playE*.85*(.5+.5*Math.sin(s.time*14))));
-     em.setValue('oh',Math.min(1,playE*.35*(.5+.5*Math.cos(s.time*9))));
+     const vPitch=d?.notes?.[0]?.n??64;
+     const syl=Math.sin(s.time*12+(vPitch%5)*.8);
+     const open=Math.min(1,Math.max(.38,playE*1.05)*(.65+.35*syl));
+     const vIdx=(vPitch+Math.floor(s.time*3))%4;
+     em.setValue('aa',vIdx===0||vIdx===1?open:open*.35);
+     em.setValue('oh',vIdx===2?open*.85:open*.22);
+     em.setValue('ee',vIdx===3?open*.75:0);
+     em.setValue('ou',vIdx===2?open*.3:0);
+     em.setValue('ih',vIdx===3?open*.35:0);
     }
    }
   }
