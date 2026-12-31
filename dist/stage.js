@@ -204,6 +204,7 @@ function ensureRoleMeta(id){
 
 const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme'),bandStyleSelect=document.getElementById('bandStyle'),vrmWrap=document.getElementById('vrmWrap'),vrmFile=document.getElementById('vrmFile');
 let current='lite',hi=null,highLoading=false,low=null,vrmStage=null,vrmLoading=false,softwareFallback=false;
+const HW_ACCEL=(typeof navigator!=='undefined')&&(!!navigator.gpu||(!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)&&(navigator.hardwareConcurrency||4)>=4));
 const BAND_STYLES={
  kband:{guitar:0xb8293d,bass:0x234c82,keys:0xaa1f26,extraGtr:[0xc97b36,0x2a6f8e,0x6e3580],metalness:.22,roughness:.24},
  qwer:{guitar:0xf58fb8,bass:0x78d6c6,keys:0xf4f1f8,extraGtr:[0x98b4ff,0xffc978,0xc39bff],metalness:.14,roughness:.22},
@@ -714,15 +715,18 @@ function stageSet(T,scene){
     else box(.75,.75,.2,ivory,mx,0,2.75,g);
    }
   }
+  const stringMeshes=[];
   for(let i=0;i<nStrings;i++){
    const sy=((nStrings-1)/2-i)*(neckW*.72/(nStrings-1));
-   bar([bridgeX,sy,3.35],[nutX,sy,3.35],isBass?.15:.09,chrome,g);
+   const sm=bar([bridgeX,sy,3.35],[nutX,sy,3.35],isBass?.15:.09,mat(0xd7dae2,.18,.88),g);
+   sm.userData.baseY=sy;
+   stringMeshes.push(sm);
   }
   for(let i=0;i<3;i++){const knob=mesh(new T.CylinderGeometry(1.0,1.0,1.0,10),ivory,-8.5+i*3.4,-9.2,3.1,g);knob.rotation.x=Math.PI/2;}
   // Clean shoulder strap hugging the torso
   const strap=bar([x-rtX*12+fwdX*6,133,z-rtZ*12+fwdZ*6],[x+rtX*5+fwdX*21.5,97,z+rtZ*5+fwdZ*21.5],1.7,dark);
   g.updateMatrixWorld(true);
-  return {g,strap,bodyMat,scale,bridgeX,nutX,neckW,nStrings};
+  return {g,strap,bodyMat,stringMeshes,scale,bridgeX,nutX,neckW,nStrings};
  }
 
  function buildKeyboard(id,minKey,maxKey,is88){
@@ -772,9 +776,14 @@ function stageSet(T,scene){
    box(12,.8,4,mat(0x7c5cff,.2,0,0x5e3ee8),-14,3.1,-7,upper);
    for(let i=0;i<22;i++)box(3.4,1.4,10.5,ivory,-36+i*3.45,3.2,4.5,upper);
    for(let i=0;i<21;i++)if([0,1,3,4,5].includes(i%7))box(1.9,1.8,6.2,ebony,-34.3+i*3.45,4.1,2.2,upper);
-   // 3-pedal sustain/damper unit on floor
+   // 3-pedal sustain/damper unit on floor (rightmost damper pedal animated!)
    box(24,3.5,14,dark,0,-87.2,8,kg);
-   for(const px of [-6,0,6])box(2.6,1.2,8,brass,px,-86.2,14,kg);
+   let sustainPedal=null;
+   for(const px of [-6,0,6]){
+    const pm=box(2.6,1.2,8,brass,px,-86.2,14,kg);
+    if(px===6)sustainPedal=pm;
+   }
+   kg.userData.sustainPedal=sustainPedal;
   }
   const standW=totalW*.38;
   for(const sx of [-standW,standW]){
@@ -992,7 +1001,34 @@ function stageSet(T,scene){
   return bs;
  }
 
- return {grp,mesh,box,bar,mat,instrument,ensureInstrument,setInstrumentVisible,applyTheme,applyBandStyle};
+ // Guitar Solo Hero Spotlight Rig (volumetric overhead beam + warm stage floor pool)
+ const soloSpotGroup=new T.Group();soloSpotGroup.visible=false;grp.add(soloSpotGroup);
+ const soloConeMat=new T.MeshBasicMaterial({color:0xffd89c,transparent:true,opacity:0,side:T.DoubleSide,depthWrite:false});
+ const soloCone=new T.Mesh(new T.ConeGeometry(88,340,24,1,true),soloConeMat);
+ soloCone.position.set(0,170,0);
+ soloSpotGroup.add(soloCone);
+ const soloPoolMat=new T.MeshBasicMaterial({color:0xffc978,transparent:true,opacity:0,depthWrite:false});
+ const soloPool=new T.Mesh(new T.CircleGeometry(78,28),soloPoolMat);
+ soloPool.rotation.x=-Math.PI/2;soloPool.position.set(0,1.2,0);
+ soloSpotGroup.add(soloPool);
+ let soloSpotAlpha=0;
+
+ function updateSoloSpotlight(soloRoleId,dt){
+  const target=soloRoleId&&HW_ACCEL?1:0;
+  soloSpotAlpha=lerp(soloSpotAlpha,target,1-Math.exp(-dt*4.5));
+  if(soloSpotAlpha<.01){soloSpotGroup.visible=false;return 0;}
+  soloSpotGroup.visible=true;
+  if(soloRoleId&&locations[soloRoleId]){
+   const [sx,,sz]=locations[soloRoleId];
+   soloSpotGroup.position.x=lerp(soloSpotGroup.position.x,sx,1-Math.exp(-dt*6));
+   soloSpotGroup.position.z=lerp(soloSpotGroup.position.z,sz+10,1-Math.exp(-dt*6));
+  }
+  soloConeMat.opacity=soloSpotAlpha*.14;
+  soloPoolMat.opacity=soloSpotAlpha*.22;
+  return soloSpotAlpha;
+ }
+
+ return {grp,mesh,box,bar,mat,instrument,ensureInstrument,setInstrumentVisible,applyTheme,applyBandStyle,updateSoloSpotlight};
 }
 
 // -------------------- Real Instrument World-Space Target Calculation --------------------
@@ -1025,46 +1061,73 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   const tuning=isBass?BASS_TUNING:GUITAR_TUNING;
   const v=solveFretboardVoicing(notes,tuning,st.fret);
   const targetFret=(!isBass&&v.isChord&&data?.chord)?data.chord.fret:v.fret;
-  const k=1-Math.exp(-dt*18);
+  const k=1-Math.exp(-dt*(HW_ACCEL?22:18));
   st.fret=lerp(st.fret,targetFret,k);
   st.str=lerp(st.str,v.str,k);
 
-  // Subtle dynamic rock-tilt ONLY when this guitar/bass is actually playing
+  // Detect lead solo / high-register expressive playing
+  const newest=notes[0]||null;
+  const isHighLead=!isBass&&playing&&energy>.28&&((newest&&newest.n>=66)||camDir.soloActive===id);
+  const isSustainedLead=isHighLead&&!v.isChord&&newest&&newest.age>.22;
+  const vibAmt=isSustainedLead?Math.sin(t*34)*.85*Math.min(1,energy):0;
+
+  // Dramatic Neck-Up Solo Tilt during guitar solos + subtle rock bounce otherwise
   const baseZ=isBass?.36:.32;
+  const soloLift=isHighLead?(.12+Math.sin(t*2.1)*.03)*Math.min(1,energy):0;
   const rockTilt=playing&&energy>.10?Math.sin(beat*Math.PI*2)*.035*energy:0;
-  inst.g.rotation.z=baseZ+rockTilt;
+  inst.g.rotation.z=lerp(inst.g.rotation.z,baseZ+soloLift+rockTilt,1-Math.exp(-dt*9));
   inst.g.updateMatrixWorld(true);
 
   const fretX=inst.bridgeX+inst.scale/Math.pow(2,st.fret/12);
   const strY=((inst.nStrings-1)/2-st.str)*(inst.neckW*.72/(inst.nStrings-1));
-  const lWorld=localToWorld(T,inst.g,fretX,strY-1.5,5.5);
+  const lWorld=localToWorld(T,inst.g,fretX,strY-1.5+vibAmt,5.5);
 
-  let targetPickY=strY,pickX=isBass?0:-4.5;
+  let targetPickY=strY,pickX=isBass?0:-4.5,pickingFast=false;
   if(playing&&energy>.10&&notes.length){
-   const newest=notes[0];
-   // Enforce minimum 0.22s strum interval so continuous MP3 frames never flip-flop strumDir 30x/sec!
-   if(newest.time!==st.lastTime&&(t-st.lastStrumAt)>=.22){
+   const minInterval=v.isChord?.20:.09;
+   if(newest.time!==st.lastTime&&(t-st.lastStrumAt)>=minInterval){
     st.lastTime=newest.time;st.lastStrumAt=t;st.strumDir*=-1;
    }
    if(v.isChord){
-    // Smooth musical down/up strum synced to beat & chord hit
+    // Wide arm/wrist down-up chord strum synced to beat
     const strumAge=Math.max(0,t-st.lastStrumAt);
-    const sweep=Math.sin(Math.min(1,strumAge/.18)*Math.PI)*st.strumDir*5.5;
+    const sweep=Math.sin(Math.min(1,strumAge/.16)*Math.PI)*st.strumDir*5.6;
     targetPickY=sweep;
    }else{
-    targetPickY=strY+Math.sin(t*14)*1.4*Math.max(.25,hit);
+    // Tight fast alternate wrist picking on single-note solos/riffs!
+    pickingFast=!isBass&&energy>.25;
+    const altSpeed=isHighLead?26:16;
+    targetPickY=strY+Math.sin(t*altSpeed)*(isHighLead?1.65:1.25)*Math.max(.3,hit);
    }
   }else{
    targetPickY=0;
   }
-  st.pickY=lerp(st.pickY??0,targetPickY,1-Math.exp(-dt*14));
+  st.pickY=lerp(st.pickY??0,targetPickY,1-Math.exp(-dt*(pickingFast?24:14)));
   const rWorld=localToWorld(T,inst.g,pickX,st.pickY,6.5);
-  // Real per-chord individual finger pose (Open C/G/Em, Major/Minor Barre, Power Chord, Lead)
+
+  // Hardware-accelerated live string vibration & subtle highlight on struck strings!
+  if(HW_ACCEL&&inst.stringMeshes){
+   const activeStrIdx=Math.round(clamp(st.str,0,inst.nStrings-1));
+   for(let si=0;si<inst.stringMeshes.length;si++){
+    const sm=inst.stringMeshes[si];
+    const isHit=playing&&energy>.12&&(v.isChord||Math.abs(si-activeStrIdx)<=0);
+    const vib=isHit?Math.sin(t*95+si*1.7)*.28*Math.max(.25,hit):0;
+    sm.position.y=sm.userData.baseY+vib;
+    if(sm.material?.emissive){
+     sm.material.emissive.setHex(isHit&&isHighLead?0xffb86c:isHit?0x88b4ff:0x000000);
+     sm.material.emissiveIntensity=isHit?Math.min(.9,hit*.85):0;
+    }
+   }
+  }
+
+  // Exact per-fret finger index (0=index, 1=middle, 2=ring, 3=pinky) for single-note solos
+  const soloFinger=newest?clamp(Math.round(st.fret)%4,0,3):0;
   const lhPose=isBass?'grip':(v.isChord&&data?.chord?.form)?data.chord.form:(v.isChord?'chord_power':'pinch');
   return {
    l:lWorld,r:rWorld,
    lh:lhPose,rh:isBass?'relaxed':'pinch',
-   lPalm:[0,1,.2],rPalm:[0,0,-1]
+   lPalm:[0,1,.2],rPalm:[0,0,-1],
+   isSolo:isHighLead,vibrato:isSustainedLead?1:0,soloFinger,pickingFast
   };
  }
 
@@ -1147,10 +1210,34 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   function lzClamp(v){return clamp(v,0,6);}
   if(st.lx>st.rx-14){const mid=(st.lx+st.rx)/2;st.lx=mid-7;st.rx=mid+7;}
 
+  // Animate sustain damper pedal on floor when holding chords / playing actively
+  if(inst.g.userData.sustainPedal){
+   const pedalDown=playing&&(valid.length>=2||energy>.25)?1:0;
+   inst.g.userData.sustainPedal.rotation.x=lerp(inst.g.userData.sustainPedal.rotation.x,pedalDown*.22,1-Math.exp(-dt*14));
+  }
+
+  // Exact 5-finger active press masks [thumb, index, middle, ring, pinky] mapped from active MIDI notes
+  const mapHandFingers=(arr,isL)=>{
+   const mask=[false,false,false,false,false];
+   if(!arr.length)return mask;
+   const center=arr.reduce((s,n)=>s+n.n,0)/arr.length;
+   for(const n of arr){
+    const dSemi=n.n-center;
+    const slot=isL
+     ?(dSemi>=3?0:dSemi>=1?1:dSemi>=-1.5?2:dSemi>=-4?3:4)
+     :(dSemi<=-3?0:dSemi<=-1?1:dSemi<=1.5?2:dSemi<=4?3:4);
+    mask[slot]=true;
+   }
+   return mask;
+  };
+  const lFingers=mapHandFingers(leftNotes,true);
+  const rFingers=mapHandFingers(rightNotes,false);
+
   // Dynamic virtuoso wrist bounce (lifts gracefully between strikes, dips crisply onto keys)
   const lY=7.4+beatLift*(1-lHit)-lHit*2.4;
-  // On high-energy peaks, right hand can flashily play the 2nd-tier upper lead synth!
-  const playUpper=id==='keys'&&playing&&energy>.62&&Math.sin(t*.7)>.35;
+  // On high-register melodies (>= D5) or high-energy peaks, right hand glides up to the 2nd-tier lead synth!
+  const highLeadKeys=rightNotes.some(n=>n.n>=74);
+  const playUpper=id==='keys'&&playing&&((highLeadKeys&&energy>.35)||(energy>.62&&Math.sin(t*.7)>.35));
   const rY=playUpper?29.5-rHit*2.0:7.4+beatLift*1.2*(1-rHit)-rHit*2.6;
   const rZ=playUpper?-16:st.rz+2.5;
 
@@ -1159,7 +1246,8 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   return {
    l:lWorld,r:rWorld,
    lh:lSpan>=5?'piano_wide':'piano_play',rh:rSpan>=5?'piano_wide':'piano_play',
-   lPalm:[0,-1,0],rPalm:[0,-1,0]
+   lPalm:[0,-1,0],rPalm:[0,-1,0],
+   lFingers,rFingers,playUpper
   };
  }
 
@@ -1344,11 +1432,15 @@ function updateAutoCamera(s,dt){
 
  camDir.hold+=dt;
  if(soloRole){
-  if(camDir.current!==soloRole&&camDir.hold>=2.2){
+  if(camDir.current!==soloRole&&camDir.hold>=1.6){
    camDir.current=soloRole;camDir.hold=0;
   }
-  if(camDir.current===soloRole)return {role:soloRole,tag:soloTag};
+  if(camDir.current===soloRole){
+   camDir.soloActive=(soloTag==='GUITAR SOLO')?soloRole:null;
+   return {role:soloRole,tag:soloTag};
+  }
  }
+ camDir.soloActive=null;
 
  // Standard broadcast rotation (~5.5s per shot), skipping completely silent members
  if(camDir.hold>=5.5){
@@ -1375,10 +1467,24 @@ function camGoal(mode,s,dt){
  const p=picks[r]||picks.vocal;
  const rBase=roleBaseType(r);
  const isSolo=!!tag;
+ // Cinematic Hero Orbit Camera during Guitar Solo (sweeps low-angle across fretboard & guitarist!)
+ if(isSolo&&tag==='GUITAR SOLO'&&rBase==='guitar'){
+  const sweep=Math.sin((s.time||0)*.52);
+  const sweepC=Math.cos((s.time||0)*.52);
+  const sx=p[0]-22+sweep*76;
+  const sy=p[1]+16+sweepC*14;
+  const sz=p[2]+172+sweepC*26;
+  return {
+   p:[sx,sy,sz],
+   look:[p[0]+8,p[1]+12,p[2]+4],
+   label:'★ GUITAR SOLO · HERO CAM',
+   soloRole:r
+  };
+ }
  const dx=rBase==='vocal'?20:rBase==='guitar'||r==='brass'?(isSolo?-42:-52):rBase==='bass'?-44:rBase==='drums'?(isSolo?-24:-30):48;
  const dz=r==='vocal'||r==='brass'||r==='strings'?215:r==='keys'||r==='synth'?(isSolo?215:240):r==='drums'?(isSolo?215:250):(isSolo?210:260);
  const dy=r==='vocal'||r==='brass'||r==='strings'?24:r==='keys'||r==='synth'?54:r==='drums'?48:46;
- return {p:[p[0]+dx,p[1]+dy,p[2]+dz],look:[p[0],p[1]+(r==='vocal'||r==='brass'||r==='strings'?10:6),p[2]],label:tag?(tag+' · CLOSE-UP'):(r.toUpperCase()+' CLOSE-UP')};
+ return {p:[p[0]+dx,p[1]+dy,p[2]+dz],look:[p[0],p[1]+(r==='vocal'||r==='brass'||r==='strings'?10:6),p[2]],label:tag?(tag+' · CLOSE-UP'):(r.toUpperCase()+' CLOSE-UP'),soloRole:null};
 }
 
 function cameraStep(T,camera,goal,delta,immediate=false){
@@ -1569,6 +1675,7 @@ async function setupHi(){
   const goal=camGoal(R.value,s,dt);
   badge.textContent=goal.label;
   cameraStep(T,stage.camera,goal,dt,R.value==='free');
+  set.updateSoloSpotlight?.(goal.soloRole||camDir.soloActive,dt);
 
   const frameTargets={};
   for(const id of roleIds){
@@ -1578,7 +1685,7 @@ async function setupHi(){
   }
 
   lastPose+=dt;
-  if(lastPose>=.06){
+  if(lastPose>=(HW_ACCEL?.028:.06)){
    const step=Math.min(lastPose,.10);lastPose=0;
    const bandE=roleIds.reduce((acc,k)=>acc+(s.roles[k]?.energy||0),0)/Math.max(1,roleIds.length);
    const beatRad=s.beatPhase*Math.PI*2;
@@ -1985,7 +2092,7 @@ let last=performance.now();
 function frame(now){
  requestAnimationFrame(frame);
  const dt=Math.min(.12,(now-last)/1000);
- if(now-last<26)return;
+ if(now-last<(HW_ACCEL?14:26))return;
  last=now;
  const s=window.riffState?.();
  if(!s)return;

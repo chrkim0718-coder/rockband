@@ -259,7 +259,7 @@ const FINGER_SEGS=['Proximal','Intermediate','Distal'];
 
 // Smoothly apply per-finger & wrist articulation in VRM normalized bone space.
 // Note: in @pixiv/three-vrm normalized space, +Z curls left fingers toward palm, -Z curls right fingers toward palm.
-function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
+function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE,tar=null){
  const isL=side==='l';
  const pfx=isL?'left':'right';
  const sgn=isL?1:-1;
@@ -280,22 +280,21 @@ function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
 
  // Dynamic per-instrument finger articulation
  if((id==='guitar'||id==='guitar2'||id==='bass')&&isL){
-  // Left fretting hand: animate active finger pressing the fretboard on riffs/basslines
+  // Left fretting hand: animate exact fretting finger pressing the fretboard on riffs/solos + vibrato
   if(playing&&notes.length){
-   const leadNote=notes[0].n;
-   const activeIdx=Math.abs(leadNote)%4;
-   const vib=Math.sin(t*28)*.08*Math.min(1,playE);
+   const activeIdx=tar?.soloFinger!=null?tar.soloFinger:(Math.abs(notes[0].n)%4);
+   const vib=Math.sin(t*(tar?.vibrato?34:24))*(tar?.vibrato?.15:.07)*Math.min(1,playE);
    if(poseName==='pinch'||poseName==='grip'){
     for(let fi=0;fi<4;fi++){
      const fn=FINGER_NAMES[fi];
      if(fi===activeIdx){
-      fCurls[fn][0]=.82+hit*.14+vib;
-      fCurls[fn][1]=1.08+hit*.12;
-      fCurls[fn][2]=.82;
+      fCurls[fn][0]=.86+hit*.16+vib;
+      fCurls[fn][1]=1.12+hit*.14;
+      fCurls[fn][2]=.84;
      }else{
-      fCurls[fn][0]=.36+(fi>activeIdx?.12:.04);
-      fCurls[fn][1]=.48;
-      fCurls[fn][2]=.32;
+      fCurls[fn][0]=.30+(fi>activeIdx?.10:.04);
+      fCurls[fn][1]=.42;
+      fCurls[fn][2]=.26;
      }
     }
    }else{
@@ -321,36 +320,33 @@ function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
    fCurls.middle[1]+=(p2*.50)*playE;
   }
  }else if((id==='keys'||id==='synth')&&playing){
-  // Piano / Synth: press individual fingers down based on active MIDI notes!
-  const handNotes=notes.filter(n=>isL?n.n<60:n.n>=60);
-  const activeNotes=handNotes.length?handNotes:notes;
-  const pressed=[false,false,false,false,false]; // [thumb, index, middle, ring, little]
-  if(activeNotes.length){
-   const minN=activeNotes[0].n;
-   for(const n of activeNotes){
-    const rel=Math.max(0,Math.min(12,n.n-minN));
-    // Map semitone offset to natural 5-finger keyboard span
-    const slot=rel===0?0:rel<=2?1:rel<=4?2:rel<=7?3:4;
-    const fingerSlot=isL?(4-slot):slot;
-    pressed[fingerSlot]=true;
+  // Piano / Synth: exact 5-finger per-key strike from stage.js note-offset masks!
+  const tarMask=isL?tar?.lFingers:tar?.rFingers;
+  const pressed=tarMask&&tarMask.some(Boolean)?tarMask:[false,false,false,false,false];
+  if(!pressed.some(Boolean)){
+   const handNotes=notes.filter(n=>isL?n.n<60:n.n>=60);
+   const activeNotes=handNotes.length?handNotes:notes;
+   if(activeNotes.length){
+    const minN=activeNotes[0].n;
+    for(const n of activeNotes){
+     const rel=Math.max(0,Math.min(12,n.n-minN));
+     const slot=rel===0?0:rel<=2?1:rel<=4?2:rel<=7?3:4;
+     pressed[isL?(4-slot):slot]=true;
+    }
+   }else{
+    pressed[Math.floor(t*((s.bpm||116)/60)*4)%5]=true;
    }
-  }else{
-   // Fallback rhythmic finger ripple when MP3 audio has keys energy
-   const step=Math.floor(t*((s.bpm||116)/60)*4)%5;
-   pressed[step]=true;
   }
-  if(pressed[0]){thumb[1]+=.22;thumb[2]+=.18;}
+  if(pressed[0]){thumb[1]+=.26;thumb[2]+=.22;}
   for(let fi=0;fi<4;fi++){
    const fn=FINGER_NAMES[fi];
    if(pressed[fi+1]){
-    // Finger depresses key crisply
-    fCurls[fn][0]+=.28;
-    fCurls[fn][1]+=.16;
-    fCurls[fn][2]-=.06;
+    fCurls[fn][0]+=.32;
+    fCurls[fn][1]+=.18;
+    fCurls[fn][2]-=.08;
    }else{
-    // Unpressed fingers lift slightly above keys
-    fCurls[fn][0]=Math.max(.14,fCurls[fn][0]-.14);
-    fCurls[fn][1]=Math.max(.26,fCurls[fn][1]-.10);
+    fCurls[fn][0]=Math.max(.12,fCurls[fn][0]-.16);
+    fCurls[fn][1]=Math.max(.24,fCurls[fn][1]-.12);
    }
   }
  }else if(id==='vocal'&&isL&&playing){
@@ -366,12 +362,17 @@ function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
  let wx=0,wy=0,wz=0;
  if(id==='guitar'||id==='guitar2'||id==='bass'){
   if(isL){
-   // Supinate left wrist under the guitar neck so fingertips face the fretboard
-   wx=.62;wy=.14;wz=-.22;
+   // Supinate left wrist under the guitar neck + live 5.5Hz vibrato wrist shake on sustained solos!
+   const vibW=tar?.vibrato&&playing?Math.sin(t*34)*.14:0;
+   wx=.62;wy=.14;wz=-.22+vibW;
   }else{
-   // Picking / plucking wrist angle + subtle rhythmic strum flick
-   const strumFlick=playing&&id!=='bass'?Math.sin(t*((s.bpm||116)/60)*Math.PI*2)*.18*playE:0;
-   wx=-.24;wy=.10;wz=.18+strumFlick;
+   // Fast alternate wrist picking on solos vs smooth rhythmic strum flick on chords
+   if(tar?.pickingFast&&playing&&id!=='bass'){
+    wx=-.20+Math.sin(t*30)*.22*playE;wy=.10;wz=.16+Math.cos(t*30)*.14*playE;
+   }else{
+    const strumFlick=playing&&id!=='bass'?Math.sin(t*((s.bpm||116)/60)*Math.PI*2)*.18*playE:0;
+    wx=-.24;wy=.10;wz=.18+strumFlick;
+   }
   }
  }else if(id==='keys'||id==='synth'){
   // Level piano wrists with gentle bounce
@@ -445,6 +446,10 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
  Object.assign(keyL.shadow.camera,{left:-440,right:440,top:240,bottom:-240,near:1,far:1000});
  scene.add(keyL);
  const rimL=new THREE.DirectionalLight(0xd8e4ff,1.1);rimL.position.set(240,280,-300);scene.add(rimL);
+ const soloSpot=new THREE.SpotLight(0xffe0a8,0,900,Math.PI/5.2,.55,1.1);
+ soloSpot.position.set(-205,360,60);
+ scene.add(soloSpot);scene.add(soloSpot.target);
+ let baseKeyInt=2.2,baseHemiInt=1.55;
 
  const set=stageSet(THREE,scene);
  const members={}; // cacheKey (bandStyle:roleKey) -> { vrm, root, blinkT, nextBlink }
@@ -568,20 +573,21 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   scene.background.set(th.bgA);
   const st=BAND_STYLE_CASTS[bandStyle]||BAND_STYLE_CASTS.kband;
   if(currentTheme==='sunset'){
-   keyL.color.setHex(0xffb580);keyL.intensity=2.4;
-   hemi.color.setHex(0xffc9a8);hemi.groundColor.setHex(0x3a2844);hemi.intensity=1.45;
+   keyL.color.setHex(0xffb580);baseKeyInt=2.4;
+   hemi.color.setHex(0xffc9a8);hemi.groundColor.setHex(0x3a2844);baseHemiInt=1.45;
    rimL.color.setHex(st.rimColor||0xff8c5a);rimL.intensity=st.rimInt||1.6;
   }else if(currentTheme==='festival'){
-   keyL.color.setHex(0xeef5ff);keyL.intensity=2.35;
-   hemi.color.setHex(0x98b8ff);hemi.groundColor.setHex(0x281e38);hemi.intensity=1.2;
+   keyL.color.setHex(0xeef5ff);baseKeyInt=2.35;
+   hemi.color.setHex(0x98b8ff);hemi.groundColor.setHex(0x281e38);baseHemiInt=1.2;
    rimL.color.setHex(st.rimColor||0xff6488);rimL.intensity=st.rimInt||2.0;
   }else{
    keyL.color.setHex(bandStyle==='metal'?0xffe4d6:0xfff5e8);
-   keyL.intensity=th.light==='night'?1.4:th.light==='daylight'?2.5:2.2;
-   hemi.color.setHex(0xf6f8ff);hemi.groundColor.setHex(0x3a3842);hemi.intensity=th.light==='night'?.85:1.55;
+   baseKeyInt=th.light==='night'?1.4:th.light==='daylight'?2.5:2.2;
+   hemi.color.setHex(0xf6f8ff);hemi.groundColor.setHex(0x3a3842);baseHemiInt=th.light==='night'?.85:1.55;
    rimL.color.setHex(st.rimColor||0xd8e4ff);
    rimL.intensity=st.rimInt||1.1;
   }
+  keyL.intensity=baseKeyInt;hemi.intensity=baseHemiInt;
  }
 
  function setTheme(k){
@@ -598,7 +604,7 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
  setTheme(currentTheme);
  set.applyBandStyle?.(bandStyle);
 
- function poseVrm(id,entry,tar,d,s,dt,bandE){
+ function poseVrm(id,entry,tar,d,s,dt,bandE,soloRole=null){
   const {vrm}=entry,hum=vrm.humanoid;if(!hum)return;
   const b=n=>hum.getNormalizedBoneNode(n);
   const base=baseOf(id);
@@ -647,8 +653,15 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   const hb=styleCfg.headbang||1.0,en=styleCfg.energy||1.0;
   if(s.playing&&isPlayingPart){
    if(base==='guitar'){
-    if(spine){spine.rotation.x=(.09+.04*beatSin)*playE*en;spine.rotation.z=halfSin*.055*playE*en;}
-    if(head)head.rotation.x=.11*beatSin*playE*hb;
+    const soloMode=!!(tar?.isSolo||soloRole===id);
+    if(soloMode){
+     // Heroic Guitar Solo rockstar lean-back & passionate sway!
+     if(spine){spine.rotation.x=-.11*playE+.05*beatSin*playE;spine.rotation.z=halfSin*.085*playE;spine.rotation.y=Math.sin(s.time*1.3)*.12*playE;}
+     if(head){head.rotation.x=-.15*playE+.10*beatSin*playE*hb;}
+    }else{
+     if(spine){spine.rotation.x=(.09+.04*beatSin)*playE*en;spine.rotation.z=halfSin*.055*playE*en;}
+     if(head)head.rotation.x=.11*beatSin*playE*hb;
+    }
    }else if(base==='bass'){
     const slow=Math.sin(s.time*(s.bpm/120)*Math.PI+1.9);
     if(spine){spine.rotation.x=-.03*playE*en;spine.rotation.z=-slow*.06*playE*en;}
@@ -669,6 +682,16 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    if(head)head.rotation.x=Math.min(.03,bandE*.04)*beatSin*hb;
   }
 
+  // Band Look-At during Guitar Solo: non-soloing members turn head gently toward the soloing guitarist!
+  if(s.playing&&soloRole&&soloRole!==id&&locations[soloRole]&&locations[id]&&head){
+   const dx=locations[soloRole][0]-locations[id][0];
+   const dz=locations[soloRole][2]-locations[id][2];
+   const targetYaw=Math.atan2(dx,dz)-(st.yaw||0);
+   const clampedYaw=Math.max(-.48,Math.min(.48,targetYaw));
+   head.rotation.y+=clampedYaw*.65;
+   if(neck)neck.rotation.y+=clampedYaw*.35;
+  }
+
   entry.root.updateMatrixWorld(true);
 
   // Solve 2-bone arm IK to reach exact instrument world positions!
@@ -681,17 +704,24 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   // Detailed per-instrument wrist & 5-finger articulation (guitar chords/riffs, bass pluck, piano keys, drum grip, vocal mic)
   const lhPose=tar?.lh||(base==='vocal'&&isPlayingPart?'vocal_express':'relaxed');
   const rhPose=base==='bass'?'bass_pluck':base==='guitar'?'pick':(tar?.rh||'relaxed');
-  applyVrmHandArticulation(entry,hum,base,'l',lhPose,d,s,dt,playE);
-  applyVrmHandArticulation(entry,hum,base,'r',rhPose,d,s,dt,playE);
+  applyVrmHandArticulation(entry,hum,base,'l',lhPose,d,s,dt,playE,tar);
+  applyVrmHandArticulation(entry,hum,base,'r',rhPose,d,s,dt,playE,tar);
 
-  // VRM Expressions: natural blinking + vocal formant/MIDI lip-sync (aa, ih, ou, ee, oh)
+  // VRM Expressions: natural blinking + vocal formant/MIDI lip-sync + passionate guitar solo face
   const em=vrm.expressionManager;
   if(em){
    // Blink
    if(entry.blinkT<0){entry.nextBlink-=dt;if(entry.nextBlink<=0){entry.blinkT=0;entry.nextBlink=2.2+Math.random()*3.5;}}
    let bl=0;
    if(entry.blinkT>=0){entry.blinkT+=dt;bl=entry.blinkT<.08?entry.blinkT/.08:entry.blinkT<.12?1:Math.max(0,1-(entry.blinkT-.12)/.14);if(entry.blinkT>.26)entry.blinkT=-1;}
-   em.setValue('blink',bl);
+   if(base==='guitar'&&s.playing&&(tar?.isSolo||soloRole===id)&&playE>.35){
+    // Passionate solo feel: eyes gently closed/squinting on high bent notes
+    em.setValue('blink',Math.max(bl,tar?.vibrato?.68:.35));
+    em.setValue('oh',tar?.vibrato?.24:0);
+   }else{
+    em.setValue('blink',bl);
+    if(base==='guitar')em.setValue('oh',0);
+   }
 
    if(base==='vocal'){
     const activeSing=s.playing&&(playE>.05||(d?.notes?.length>0));
@@ -735,13 +765,25 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    const g=camGoal(camSelect.value,s,dt);
    badge.textContent=g.label;
    cameraStep(THREE,camera,g,dt,camSelect.value==='free');
+   const soloRole=g.soloRole||null;
+   const soloAlpha=set.updateSoloSpotlight?set.updateSoloSpotlight(soloRole,dt):0;
+   // Dynamically dim stage lights & shine hero spotlight on soloing guitarist!
+   keyL.intensity=baseKeyInt*(1-soloAlpha*.36);
+   hemi.intensity=baseHemiInt*(1-soloAlpha*.32);
+   soloSpot.intensity=soloAlpha*4.8;
+   if(soloRole&&locations[soloRole]){
+    const [sx,,sz]=locations[soloRole];
+    soloSpot.position.set(sx,350,sz+70);
+    soloSpot.target.position.set(sx,105,sz+10);
+    soloSpot.target.updateMatrixWorld();
+   }
    const bandE=activeIds.reduce((a,k)=>a+(s.roles[k]?.energy||0),0)/Math.max(1,activeIds.length);
    for(const id of activeIds){
     const entry=members[memberKey(id)];
     if(!entry)continue;
     const d=s.roles[id]||{energy:0,note:null,hit:0,notes:[],recent:[],mouth:null};
     const tar=updateAndGetTargets(THREE,set,id,d,s.time,s.beatPhase,dt,s.playing);
-    poseVrm(id,entry,tar,d,s,dt,bandE);
+    poseVrm(id,entry,tar,d,s,dt,bandE,soloRole);
    }
    renderer.render(scene,camera);
   }
