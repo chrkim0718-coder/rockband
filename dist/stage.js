@@ -520,44 +520,98 @@ function stageSet(T,scene){
  function buildGuitar(id,bodyColor,isBass=false){
   const [x,y,z]=locations[id],yaw=stances[id]?.yaw||0;
   const g=new T.Group();
-  // Position guitar naturally at an energetic upward diagonal rock angle (~24-28 deg, like real Korean rock bands!)
+  // Position guitar snugly against the guitarist's waist at a natural rock playing angle
   const fwdX=Math.sin(yaw),fwdZ=Math.cos(yaw),rtX=Math.cos(yaw),rtZ=-Math.sin(yaw);
-  g.position.set(x+fwdX*23-rtX*7,96,z+fwdZ*23-rtZ*7);
-  g.rotation.set(0,yaw,isBass?.46:.40);
+  g.position.set(x+fwdX*16.5-rtX*4.5,93,z+fwdZ*16.5-rtZ*4.5);
+  g.rotation.set(-.05,yaw,isBass?.36:.32);
   grp.add(g);
+
+  // Authentic sleek Stratocaster / Jazz-Bass double-cutaway body silhouette (~44cm x 31cm)
+  const sc=isBass?1.05:1.0;
   const shape=new T.Shape();
-  shape.moveTo(-10,-19);shape.bezierCurveTo(-33,-23,-41,2,-24,15);shape.bezierCurveTo(-18,19,-10,11,-4,10);
-  shape.bezierCurveTo(2,17,9,19,15,10);shape.lineTo(14,6);shape.bezierCurveTo(5,6,6,-8,20,-9);shape.bezierCurveTo(26,-27,-3,-27,-10,-19);
-  const bodyMat=mat(bodyColor,.24,.22),neckMat=mat(0xc9a374,.45,.05),fretboardMat=mat(0x2c201b,.55,.05);
-  mesh(new T.ExtrudeGeometry(shape,{depth:4,bevelEnabled:true,bevelThickness:1.6,bevelSize:1.8,bevelSegments:2,steps:1}),bodyMat,0,0,-2,g);
-  box(22,18,.6,ivory,-4,-2,2.2,g);
-  const scale=isBass?72:64.8;
-  const bridgeX=-14,nutX=bridgeX+scale;
-  const neckStart=13,neckLen=nutX-neckStart,nStrings=isBass?4:6,neckW=isBass?4.4:5.2;
-  box(neckLen,neckW,2.6,neckMat,neckStart+neckLen/2,0,.8,g);
-  box(neckLen+10,neckW-.4,1.1,fretboardMat,neckStart+neckLen/2-5,0,2.7,g);
-  box(.9,neckW,1.6,ivory,nutX,0,3.2,g);
-  box(15,7.2,3.2,neckMat,nutX+7.5,1,1,g);
-  for(let i=0;i<nStrings;i++)tube(.7,2.4,chrome,nutX+3+i*2.1,5.2,1.2,g,8);
-  box(5,12,2.2,chrome,bridgeX,0,3.0,g);
-  box(4,12,1.8,black,-3,0,3.0,g);
-  box(4,12,1.8,black,7,0,3.0,g);
+  shape.moveTo(-24*sc,0);
+  // Upper rear bout -> contoured waist -> long sleek upper cutaway horn -> neck pocket
+  shape.bezierCurveTo(-24*sc,12*sc,-14*sc,16.5*sc,-5*sc,13.5*sc);
+  shape.bezierCurveTo(1*sc,11.5*sc,3*sc,9.5*sc,6*sc,12*sc);
+  shape.bezierCurveTo(10*sc,15.5*sc,16.5*sc,16*sc,18.5*sc,12.5*sc);
+  shape.bezierCurveTo(19.5*sc,10*sc,15*sc,8*sc,11.5*sc,5.5*sc);
+  shape.lineTo(10.5*sc,3.2*sc);
+  shape.lineTo(10.5*sc,-3.2*sc);
+  // Lower cutaway horn -> lower waist -> lower rear bout
+  shape.lineTo(11.5*sc,-5.5*sc);
+  shape.bezierCurveTo(14*sc,-7.2*sc,15.5*sc,-9.5*sc,13.8*sc,-11.8*sc);
+  shape.bezierCurveTo(11.5*sc,-14.5*sc,6.5*sc,-13.5*sc,3*sc,-10.5*sc);
+  shape.bezierCurveTo(-1*sc,-9*sc,-5*sc,-14.5*sc,-13*sc,-15.5*sc);
+  shape.bezierCurveTo(-20.5*sc,-16*sc,-24*sc,-10*sc,-24*sc,0);
+
+  const bodyMat=mat(bodyColor,.22,.24),neckMat=mat(0xd2ad7c,.42,.05),fretboardMat=mat(0x281c16,.52,.06);
+  mesh(new T.ExtrudeGeometry(shape,{depth:3.2,bevelEnabled:true,bevelThickness:.9,bevelSize:.95,bevelSegments:3,steps:1}),bodyMat,0,0,-1.6,g);
+
+  // Contoured Strat/Jazz-Bass pickguard (matches body curves cleanly, no boxy rectangle!)
+  const pg=new T.Shape();
+  pg.moveTo(-12*sc,-10.5*sc);
+  pg.bezierCurveTo(-15*sc,-4*sc,-14*sc,6*sc,-7*sc,9.5*sc);
+  pg.bezierCurveTo(-1*sc,11.5*sc,5*sc,8.5*sc,9.5*sc,10.5*sc);
+  pg.bezierCurveTo(12.5*sc,11.2*sc,13.5*sc,8.5*sc,10.2*sc,4.5*sc);
+  pg.lineTo(10.2*sc,-4.2*sc);
+  pg.bezierCurveTo(11.5*sc,-7.5*sc,8.5*sc,-10.8*sc,3*sc,-9.5*sc);
+  pg.bezierCurveTo(-2*sc,-8.8*sc,-7*sc,-12.2*sc,-12*sc,-10.5*sc);
+  mesh(new T.ExtrudeGeometry(pg,{depth:.45,bevelEnabled:false}),ivory,0,0,2.15,g);
+
+  const scale=isBass?66:58.5;
+  const bridgeX=-11.5,nutX=bridgeX+scale;
+  const neckStart=10.5,neckLen=nutX-neckStart,nStrings=isBass?4:6,neckW=isBass?3.9:4.5;
+  // Tapered slim neck & rosewood fretboard
+  box(neckLen,neckW,2.0,neckMat,neckStart+neckLen/2,0,.7,g);
+  box(neckLen+6,neckW-.35,.9,fretboardMat,neckStart+neckLen/2-3,0,2.2,g);
+  box(.8,neckW,1.3,ivory,nutX,0,2.6,g);
+
+  // Classic curved Fender-style headstock (not a rectangular brick!)
+  const hs=new T.Shape();
+  hs.moveTo(0,-neckW/2);
+  hs.lineTo(11,-neckW/2-.4);
+  hs.bezierCurveTo(15,-neckW/2-.2,16.5,1.2,14.5,3.8);
+  hs.bezierCurveTo(12.5,6.2,7.5,5.5,3.5,4.2);
+  hs.bezierCurveTo(1.2,3.4,.5,neckW/2,0,neckW/2);
+  hs.closePath();
+  mesh(new T.ExtrudeGeometry(hs,{depth:1.6,bevelEnabled:true,bevelThickness:.25,bevelSize:.25,bevelSegments:2,steps:1}),neckMat,nutX,0,.1,g);
+  // Tuning pegs along upper headstock edge
+  for(let i=0;i<nStrings;i++){
+   const px=nutX+2.4+i*(isBass?2.7:1.95);
+   tube(.55,2.2,chrome,px,4.5+i*.15,.9,g,8);
+   mesh(new T.CylinderGeometry(.95,.95,.55,10),chrome,px,5.6+i*.15,.9,g);
+  }
+
+  // Chrome tremolo bridge + pickups + whammy bar + tone/volume knobs
+  box(4.8,9.8,1.5,chrome,bridgeX,0,2.7,g);
+  if(!isBass){
+   // Bridge humbucker + mid & neck single-coil pickups
+   box(3.4,9.2,1.3,black,-5.8,0,2.7,g);
+   box(2.2,8.8,1.2,ivory,0.8,0,2.7,g);
+   box(2.2,8.8,1.2,ivory,6.2,0,2.7,g);
+   bar([bridgeX-1,-4.2,3.5],[bridgeX-7.5,-8.5,5.2],.22,chrome,g);
+  }else{
+   // Dual Jazz Bass pickups
+   box(2.8,8.6,1.3,black,-4.2,0,2.7,g);
+   box(2.8,8.6,1.3,black,4.2,0,2.7,g);
+  }
   const numFrets=isBass?20:22;
   for(let n=1;n<=numFrets;n++){
    const fx=bridgeX+scale/Math.pow(2,n/12);
-   box(.42,neckW-.3,.5,chrome,fx,0,3.4,g);
+   box(.34,neckW-.3,.4,chrome,fx,0,2.8,g);
    if([3,5,7,9,12,15,17].includes(n)){
     const prevFx=bridgeX+scale/Math.pow(2,(n-1)/12),mx=(fx+prevFx)/2;
-    if(n===12){box(.9,.9,.2,ivory,mx,1.1,3.3,g);box(.9,.9,.2,ivory,mx,-1.1,3.3,g);}
-    else box(.9,.9,.2,ivory,mx,0,3.3,g);
+    if(n===12){box(.75,.75,.2,ivory,mx,.9,2.75,g);box(.75,.75,.2,ivory,mx,-.9,2.75,g);}
+    else box(.75,.75,.2,ivory,mx,0,2.75,g);
    }
   }
   for(let i=0;i<nStrings;i++){
    const sy=((nStrings-1)/2-i)*(neckW*.72/(nStrings-1));
-   bar([bridgeX,sy,4.0],[nutX,sy,4.0],isBass?.18:.11,chrome,g);
+   bar([bridgeX,sy,3.35],[nutX,sy,3.35],isBass?.15:.09,chrome,g);
   }
-  for(let i=0;i<3;i++){const knob=mesh(new T.CylinderGeometry(1.3,1.3,1.2,10),chrome,-12+i*4,-13,3.8,g);knob.rotation.x=Math.PI/2;}
-  const strap=bar([x-rtX*18+fwdX*7,134,z-rtZ*18+fwdZ*7],[x+rtX*6+fwdX*22,95,z+rtZ*6+fwdZ*22],2.2,dark);
+  for(let i=0;i<3;i++){const knob=mesh(new T.CylinderGeometry(1.0,1.0,1.0,10),ivory,-8.5+i*3.4,-9.2,3.1,g);knob.rotation.x=Math.PI/2;}
+  // Clean shoulder strap hugging the torso
+  const strap=bar([x-rtX*11+fwdX*5,132,z-rtZ*11+fwdZ*5],[x+rtX*5+fwdX*16,96,z+rtZ*5+fwdZ*16],1.7,dark);
   g.updateMatrixWorld(true);
   return {g,strap,bodyMat,scale,bridgeX,nutX,neckW,nStrings};
  }
@@ -866,7 +920,7 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   st.str=lerp(st.str,v.str,k);
 
   // Subtle dynamic rock-tilt ONLY when this guitar/bass is actually playing
-  const baseZ=isBass?.46:.40;
+  const baseZ=isBass?.36:.32;
   const rockTilt=playing&&energy>.10?Math.sin(beat*Math.PI*2)*.035*energy:0;
   inst.g.rotation.z=baseZ+rockTilt;
   inst.g.updateMatrixWorld(true);
