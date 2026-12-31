@@ -524,8 +524,15 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
  function setTheme(k){
   const th=set.applyTheme(k);
   scene.background.set(th.bgA);
-  keyL.intensity=th.light==='night'?1.4:th.light==='daylight'?2.5:2.2;
-  hemi.intensity=th.light==='night'?.85:1.55;
+  if(k==='sunset'){
+   keyL.color.setHex(0xffb580);keyL.intensity=2.4;
+   hemi.color.setHex(0xffc9a8);hemi.groundColor.setHex(0x3a2844);hemi.intensity=1.45;
+   rimL.color.setHex(0xff8c5a);rimL.intensity=1.6;
+  }else{
+   keyL.color.setHex(0xfff5e8);keyL.intensity=th.light==='night'?1.4:th.light==='daylight'?2.5:2.2;
+   hemi.color.setHex(0xf6f8ff);hemi.groundColor.setHex(0x3a3842);hemi.intensity=th.light==='night'?.85:1.55;
+   rimL.color.setHex(0xd8e4ff);rimL.intensity=1.1;
+  }
  }
  setTheme(themeKey||'rehearsal');
 

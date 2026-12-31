@@ -387,6 +387,104 @@ function stageSet(T,scene){
   box(3.2,186,2.6,i%3===0?slatMatA:slatMatB,x,112,-167,wallGroup);
  }
 
+ // Seoul Rooftop Sunset 3D environment (sky gradient + sun + skyline + rooftop railing + warm string lights)
+ const rooftopGroup=new T.Group();rooftopGroup.visible=false;grp.add(rooftopGroup);
+ {
+  const skyC=document.createElement('canvas');skyC.width=512;skyC.height=512;
+  const sctx=skyC.getContext('2d');
+  const grad=sctx.createLinearGradient(0,0,0,512);
+  grad.addColorStop(0.00,'#171633');
+  grad.addColorStop(0.24,'#38264f');
+  grad.addColorStop(0.46,'#7e3a5b');
+  grad.addColorStop(0.66,'#d96248');
+  grad.addColorStop(0.82,'#f79a52');
+  grad.addColorStop(0.95,'#ffd27d');
+  grad.addColorStop(1.00,'#ffe3a3');
+  sctx.fillStyle=grad;sctx.fillRect(0,0,512,512);
+  // Glowing sunset sun & halo near the horizon
+  const sunHalo=sctx.createRadialGradient(256,396,8,256,396,150);
+  sunHalo.addColorStop(0,'rgba(255,248,214,0.95)');
+  sunHalo.addColorStop(0.22,'rgba(255,204,128,0.68)');
+  sunHalo.addColorStop(0.55,'rgba(247,120,76,0.22)');
+  sunHalo.addColorStop(1,'rgba(247,120,76,0)');
+  sctx.fillStyle=sunHalo;sctx.fillRect(0,220,512,292);
+  // Soft warm sunset cloud streaks
+  for(const [cx,cy,rx,ry,a] of [[110,275,92,14,.28],[385,250,108,16,.24],[210,315,120,12,.32],[420,335,88,10,.26],[85,345,76,9,.22]]){
+   const cg=sctx.createRadialGradient(cx,cy,4,cx,cy,rx);
+   cg.addColorStop(0,`rgba(255,198,142,${a})`);
+   cg.addColorStop(1,'rgba(255,160,110,0)');
+   sctx.save();sctx.scale(1,ry/rx);sctx.fillStyle=cg;sctx.beginPath();sctx.arc(cx,cy*(rx/ry),rx,0,Math.PI*2);sctx.fill();sctx.restore();
+  }
+  const skyTex=new T.CanvasTexture(skyC);
+  if(T.SRGBColorSpace)skyTex.colorSpace=T.SRGBColorSpace;
+  const skyDome=new T.Mesh(
+   new T.SphereGeometry(1450,32,20),
+   new T.MeshBasicMaterial({map:skyTex,side:T.BackSide,depthWrite:false,fog:false})
+  );
+  skyDome.position.set(0,180,0);
+  rooftopGroup.add(skyDome);
+
+  // Rooftop concrete parapet & steel safety railing along back edge
+  const concreteMat=mat(0x3b353b,.88,.04);
+  const railMat=mat(0x232129,.42,.68);
+  box(780,32,14,concreteMat,0,16,-184,rooftopGroup);
+  box(784,4,18,mat(0x52484e,.78,.06),0,33,-184,rooftopGroup);
+  for(const ry of [62,88])box(772,2.4,2.4,railMat,0,ry,-184,rooftopGroup);
+  for(let px=-370;px<=370;px+=74)box(2.8,58,2.8,railMat,px,62,-184,rooftopGroup);
+
+  // Warm rooftop cafe string lights (poles + sagging cable + glowing Edison bulbs)
+  const bulbMat=mat(0xffd27d,.2,.05,0xffb44c);
+  for(const px of [-360,0,360])tube(2.2,235,railMat,px,118,-182,rooftopGroup,10);
+  const bulbCount=18;
+  for(let i=0;i<=bulbCount;i++){
+   const t=i/bulbCount,bx=-360+t*720;
+   const spanT=(t*2)%1;
+   const sag=Math.sin(spanT*Math.PI)*24;
+   const by=228-sag;
+   if(i>0){
+    const pt=(i-1)/bulbCount,pbx=-360+pt*720,pSpanT=(pt*2)%1,pby=228-Math.sin(pSpanT*Math.PI)*24;
+    bar([pbx,pby,-182],[bx,by,-182],.55,dark,rooftopGroup);
+   }
+   if(i>0&&i<bulbCount){
+    const bulb=new T.Mesh(new T.SphereGeometry(2.6,10,8),bulbMat);
+    bulb.position.set(bx,by-4.5,-182);
+    rooftopGroup.add(bulb);
+   }
+  }
+
+  // City skyline silhouette & warm glowing building windows behind rooftop
+  const bldgMatA=mat(0x211b2c,.92,.04),bldgMatB=mat(0x2b2236,.9,.05);
+  const winMat=new T.MeshBasicMaterial({color:0xffca7a});
+  const skyline=[
+   [-780,155,95,-540],[-650,235,105,-580],[-520,180,88,-520],[-410,295,112,-600],
+   [-285,175,92,-530],[-175,245,98,-570],[-55,150,86,-520],[65,215,96,-560],
+   [190,320,118,-620],[325,195,92,-535],[445,265,106,-580],[575,165,94,-525],
+   [705,225,108,-570],[835,170,96,-540]
+  ];
+  skyline.forEach(([bx,bh,bw,bz],idx)=>{
+   const m=idx%2===0?bldgMatA:bldgMatB;
+   const bm=new T.Mesh(new T.BoxGeometry(bw,bh,70),m);
+   bm.position.set(bx,bh/2-80,bz);
+   rooftopGroup.add(bm);
+   const cols=Math.max(2,Math.floor(bw/24)),rows=Math.max(3,Math.floor(bh/32));
+   for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+     if(((idx*13+r*7+c*5)%5)!==0)continue;
+     const wm=new T.Mesh(new T.PlaneGeometry(7,9),winMat);
+     wm.position.set(bx-bw/2+16+c*((bw-32)/Math.max(1,cols-1)),bh-96-r*28,bz+35.6);
+     rooftopGroup.add(wm);
+    }
+   }
+  });
+  // Iconic Namsan-style Seoul tower silhouette on the right horizon
+  const tx=310,tz=-680;
+  const towerMat=mat(0x1f192b,.85,.1);
+  const tShaft=new T.Mesh(new T.CylinderGeometry(5,9,240,12),towerMat);tShaft.position.set(tx,110,tz);rooftopGroup.add(tShaft);
+  const tDeck=new T.Mesh(new T.CylinderGeometry(24,18,22,16),towerMat);tDeck.position.set(tx,220,tz);rooftopGroup.add(tDeck);
+  const tSpire=new T.Mesh(new T.CylinderGeometry(1.2,3.5,85,8),towerMat);tSpire.position.set(tx,272,tz);rooftopGroup.add(tSpire);
+  const tBeacon=new T.Mesh(new T.SphereGeometry(4,10,8),new T.MeshBasicMaterial({color:0xff7256}));tBeacon.position.set(tx,315,tz);rooftopGroup.add(tBeacon);
+ }
+
  // Marshall-style guitar & bass combo amps behind players (Korean band studio look!)
  for(const [ax,az,ry] of [[-215,-48,.22],[-108,-92,-.15]]){
   const amp=new T.Group();amp.position.set(ax,0,az);amp.rotation.y=ry;grp.add(amp);
@@ -697,6 +795,7 @@ function stageSet(T,scene){
   slatMatA.color.setHex(th.slatA);
   slatMatB.color.setHex(th.slatB);
   wallGroup.visible=th.showWall;
+  rooftopGroup.visible=(themeKey==='sunset');
   return th;
  }
 
