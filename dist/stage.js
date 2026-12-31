@@ -735,7 +735,7 @@ function stageSet(T,scene){
   const kg=new T.Group();
   // Rotate piano by (yaw + Math.PI) so the KEYBED faces the pianist (-Z in pianist frame = local +Z of piano),
   // meaning low keys (local -X) are on the pianist's LEFT hand (+X in pianist frame) and high keys (local +X) on her RIGHT hand!
-  kg.position.set(kx+fwdX*36,89,kz+fwdZ*36);
+  kg.position.set(kx+fwdX*30.5,91,kz+fwdZ*30.5);
   kg.rotation.y=yaw+Math.PI;
   grp.add(kg);
 
@@ -1080,7 +1080,8 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
 
   const fretX=inst.bridgeX+inst.scale/Math.pow(2,st.fret/12);
   const strY=((inst.nStrings-1)/2-st.str)*(inst.neckW*.72/(inst.nStrings-1));
-  const lWorld=localToWorld(T,inst.g,fretX,strY-1.5+vibAmt,5.5);
+  // Place left wrist slightly behind/up on the neck so fingertips wrap cleanly OVER the fretboard (never hanging below!)
+  const lWorld=localToWorld(T,inst.g,fretX,strY+1.8+vibAmt,2.4);
 
   let targetPickY=strY,pickX=isBass?0:-4.5,pickingFast=false;
   if(playing&&energy>.10&&notes.length){
@@ -1103,7 +1104,7 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
    targetPickY=0;
   }
   st.pickY=lerp(st.pickY??0,targetPickY,1-Math.exp(-dt*(pickingFast?24:14)));
-  const rWorld=localToWorld(T,inst.g,pickX,st.pickY,6.5);
+  const rWorld=localToWorld(T,inst.g,pickX,st.pickY+1.5,5.2);
 
   // Hardware-accelerated live string vibration & subtle highlight on struck strings!
   if(HW_ACCEL&&inst.stringMeshes){
@@ -1196,14 +1197,14 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   if(leftNotes.length){
    const lx=leftNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/leftNotes.length;
    const lz=leftNotes.reduce((s,n)=>s+inst.keyMap[n.n].z,0)/leftNotes.length;
-   st.lx=lerp(st.lx,lx,hk);st.lz=lerp(st.lz,lz,hk);
+   st.lx=lerp(st.lx,clamp(lx,-38,2),hk);st.lz=lerp(st.lz,lzClamp(lz),hk);
    lSpan=leftNotes.at(-1).n-leftNotes[0].n;
    lHit=Math.max(...leftNotes.map(n=>n.hit));
   }
   if(rightNotes.length){
    const rx=rightNotes.reduce((s,n)=>s+inst.keyMap[n.n].x,0)/rightNotes.length+arpSweep;
    const rz=rightNotes.reduce((s,n)=>s+inst.keyMap[n.n].z,0)/rightNotes.length;
-   st.rx=lerp(st.rx,clamp(rx,-10,54),hk);st.rz=lerp(st.rz,lzClamp(rz),hk);
+   st.rx=lerp(st.rx,clamp(rx,-2,38),hk);st.rz=lerp(st.rz,lzClamp(rz),hk);
    rSpan=rightNotes.at(-1).n-rightNotes[0].n;
    rHit=Math.max(...rightNotes.map(n=>n.hit));
   }
@@ -1233,15 +1234,15 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   const lFingers=mapHandFingers(leftNotes,true);
   const rFingers=mapHandFingers(rightNotes,false);
 
-  // Dynamic virtuoso wrist bounce (lifts gracefully between strikes, dips crisply onto keys)
-  const lY=7.4+beatLift*(1-lHit)-lHit*2.4;
+  // Natural piano wrist height so fingertips land directly ON the white & black keys (no high floating wrists!)
+  const lY=4.8+beatLift*.7*(1-lHit)-lHit*1.8;
   // On high-register melodies (>= D5) or high-energy peaks, right hand glides up to the 2nd-tier lead synth!
   const highLeadKeys=rightNotes.some(n=>n.n>=74);
   const playUpper=id==='keys'&&playing&&((highLeadKeys&&energy>.35)||(energy>.62&&Math.sin(t*.7)>.35));
-  const rY=playUpper?29.5-rHit*2.0:7.4+beatLift*1.2*(1-rHit)-rHit*2.6;
-  const rZ=playUpper?-16:st.rz+2.5;
+  const rY=playUpper?27.8-rHit*1.6:4.8+beatLift*.8*(1-rHit)-rHit*1.9;
+  const rZ=playUpper?-14:st.rz+5.2;
 
-  const lWorld=localToWorld(T,inst.g,st.lx,lY,st.lz+2.5);
+  const lWorld=localToWorld(T,inst.g,st.lx,lY,st.lz+5.2);
   const rWorld=localToWorld(T,inst.g,playUpper?clamp(st.rx*.7,-28,28):st.rx,rY,rZ);
   return {
    l:lWorld,r:rWorld,
@@ -1319,27 +1320,26 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
   inst.cymbals[k].rotation.z=bz+st.cymTilt[k]*.55;
  }
 
- // Big, expressive rock drummer wind-up & snap-down stroke!
- // When hit is high (just struck), hand snaps DOWN onto the drum; between hits, hand cocks UP high!
- const lStroke=Math.sin(clamp(lHit,0,1)*Math.PI);
- const rStroke=Math.sin(clamp(rHit,0,1)*Math.PI);
- const lWindUp=drumsActive?(1-lStroke)*(14+14*grooveDrive)+crashHit*10:2;
- const rWindUp=drumsActive?(1-rStroke)*(12+13*grooveDrive)+crashHit*10:2;
+ // Crisp seated rock drummer wrist-snap & controlled rebound (hands stay naturally at waist/chest level, never flailing above head!)
+ const lStroke=Math.pow(clamp(lHit,0,1),.65);
+ const rStroke=Math.pow(clamp(rHit,0,1),.65);
+ const lWindUp=drumsActive?(1-lStroke)*(7+7*grooveDrive)+crashHit*6:1.5;
+ const rWindUp=drumsActive?(1-rStroke)*(6+6*grooveDrive)+crashHit*6:1.5;
 
- // Keep elbows open & hands cleanly separated (left hand +X side, right hand -X to center, right slightly higher over snare)
- const lHand=kitPt(clamp(st.lTarget[0]*.78+10,12,38),clamp(st.lTarget[1]+lWindUp,86,132),clamp(st.lTarget[2]-16,-4,14));
- const rHand=kitPt(clamp(st.rTarget[0]*.65-10,-36,4),clamp(st.rTarget[1]+rWindUp+4,92,138),clamp(st.rTarget[2]-16,-4,14));
+ // Natural seated hand positions forward of torso (+Z = 10..24) at comfortable snare/hi-hat height (80..108)
+ const lHand=kitPt(clamp(st.lTarget[0]*.72+8,10,34),clamp(82+lWindUp+(st.lTarget[1]-82)*.35,80,108),clamp(st.lTarget[2]-6,10,24));
+ const rHand=kitPt(clamp(st.rTarget[0]*.68-8,-32,8),clamp(84+rWindUp+(st.rTarget[1]-84)*.35,82,110),clamp(st.rTarget[2]-6,10,24));
 
- // Stick tips cock UP sharply on wind-up and whip DOWN flat onto the drumhead/cymbal at impact!
- const lTipY=st.lTarget[1]+(drumsActive?(1-lStroke)*(22+12*grooveDrive):4);
- const rTipY=st.rTarget[1]+(drumsActive?(1-rStroke)*(20+12*grooveDrive):4);
+ // Stick tips cock up cleanly on rebound and strike right onto the drumhead/cymbal surface on impact!
+ const lTipY=st.lTarget[1]+(drumsActive?(1-lStroke)*(14+8*grooveDrive):3);
+ const rTipY=st.rTarget[1]+(drumsActive?(1-rStroke)*(13+8*grooveDrive):3);
  const lTip=kitPt(st.lTarget[0],lTipY,st.lTarget[2]);
  const rTip=kitPt(st.rTarget[0],rTipY,st.rTarget[2]);
 
  for(const [i,hand,tip] of [[0,lHand,lTip],[1,rHand,rTip]]){
   const s=inst.sticks[i],A=new T.Vector3(...hand),B=new T.Vector3(...tip);
   const dir=B.clone().sub(A).normalize();
-  s.position.copy(A.clone().addScaledVector(dir,14));
+  s.position.copy(A.clone().addScaledVector(dir,13));
   s.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir);
  }
 
