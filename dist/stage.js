@@ -812,17 +812,19 @@ function stageSet(T,scene){
   return {g:kg,chassisMat,keyMap,minKey,maxKey};
  }
 
- // 1. Vocal boom mic stand (placed 4cm further forward & slightly to vocalist's right so arm never clips chest)
+ // 1. Vocal boom mic stand (base planted on floor; telescoping upper boom adjusts smoothly for male/female height!)
  {
   const [vx,vy,vz]=locations.vocal;
   const mg=new T.Group();mg.position.set(vx-3,0,vz+33);grp.add(mg);
   tube(14,2.6,black,0,1.3,0,mg,24);
-  tube(1.1,132,dark,0,66,0,mg,12);
-  tube(1.9,5,chrome,0,132,0,mg,12);
-  bar([0,132,4],[0,145,-14],.85,chrome,mg);
-  bar([0,144,-11],[0,146.5,-16],1.45,dark,mg);
-  mesh(new T.SphereGeometry(2.35,16,12),chrome,0,147,-17,mg);
-  instrument.vocal={g:mg};
+  tube(1.25,112,dark,0,56,0,mg,12);
+  const boom=new T.Group();mg.add(boom);
+  tube(.95,30,chrome,0,120,0,boom,12);
+  tube(1.9,5,chrome,0,132,0,boom,12);
+  bar([0,132,4],[0,145,-14],.85,chrome,boom);
+  bar([0,144,-11],[0,146.5,-16],1.45,dark,boom);
+  mesh(new T.SphereGeometry(2.35,16,12),chrome,0,147,-17,boom);
+  instrument.vocal={g:mg,boom};
  }
 
  // 2. Lead Guitar & Bass
@@ -1045,13 +1047,13 @@ function updateAndGetTargets(T,set,id,data,t,beat,dt,playing){
  const notes=data?.notes||[],recent=data?.recent||[];
 
  if(base==='vocal'){
-  // Adjust mic height automatically for male (178cm) vs female (167cm) vocalist
+  // Telescope upper mic boom for male (178cm) vs female (167cm) vocalist while keeping stand base planted on floor!
   const micYOff=vocalSex==='m'?8:0;
-  if(set.instrument.vocal?.g)set.instrument.vocal.g.position.y=micYOff;
+  if(set.instrument.vocal?.boom)set.instrument.vocal.boom.position.y=micYOff;
   return {
    l:null,
-   r:[x-5,137+micYOff+energy*.7,z+22],
-   lh:'relaxed',rh:'grip'
+   r:[x-3.5,142.5+micYOff+energy*.6,z+20],
+   lh:playing&&energy>.14?'vocal_express':'relaxed',rh:'grip'
   };
  }
 
@@ -1978,6 +1980,16 @@ const playRecBtn=document.getElementById('playRecord');
 let mediaRec=null,recChunks=[],recTimer=null,recStart=0,mp4Worker=null,mp4JobId=0;
 
 function downloadBlob(blob,filename){
+ if(window.AndroidRockband?.saveBase64File){
+  const fr=new FileReader();
+  fr.onloadend=()=>{
+   const dataUrl=String(fr.result||'');
+   const idx=dataUrl.indexOf(',');
+   if(idx>0)window.AndroidRockband.saveBase64File(filename,blob.type||'application/octet-stream',dataUrl.slice(idx+1));
+  };
+  fr.readAsDataURL(blob);
+  return;
+ }
  const url=URL.createObjectURL(blob);
  const a=document.createElement('a');
  a.href=url;a.download=filename;

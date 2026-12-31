@@ -675,8 +675,27 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    }else if(base==='vocal'){
     const vPitch=d.notes?.length?d.notes[0].n:64;
     const highReg=Math.max(0,Math.min(1,(vPitch-69)/11))*playE;
-    if(spine){spine.rotation.x=.03*playE*en-.07*highReg;spine.rotation.z=Math.sin(s.time*1.2)*.04*playE*en;}
-    if(head)head.rotation.x=.05*beatSin*playE*hb-.11*highReg;
+    const sway=Math.sin(s.time*1.35);
+    if(spine){
+     spine.rotation.x=.04*playE*en-.08*highReg;
+     spine.rotation.z=sway*.055*playE*en;
+     spine.rotation.y=Math.sin(s.time*.95)*.08*playE;
+    }
+    if(head){
+     head.rotation.x=.05*beatSin*playE*hb-.13*highReg;
+     head.rotation.z=sway*.06*playE;
+    }
+    // Natural expressive left-arm singing gestures (lifts on choruses/belting, sways gently on verses!)
+    const gesture=Math.min(1,playE*.85+highReg*.6);
+    if(lUA){
+     lUA.rotation.z=1.24-.34*gesture-.22*highReg;
+     lUA.rotation.x=-.28*gesture-.24*highReg+Math.sin(s.time*2.1)*.08*playE;
+     lUA.rotation.y=.18*gesture;
+    }
+    if(lLA){
+     lLA.rotation.y=.18+.62*gesture+.28*highReg;
+     lLA.rotation.x=-.15*gesture-.12*highReg+Math.sin(s.time*2.6)*.09*playE;
+    }
    }
   }else if(s.playing){
    if(head)head.rotation.x=Math.min(.03,bandE*.04)*beatSin*hb;
@@ -725,8 +744,11 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
 
    if(base==='vocal'){
     const activeSing=s.playing&&(playE>.05||(d?.notes?.length>0));
+    const vPitch=d?.notes?.[0]?.n??64;
+    const highBelting=activeSing&&vPitch>=71&&playE>.42;
     if(!activeSing){
      for(const v of ['aa','ih','ou','ee','oh'])em.setValue(v,0);
+     em.setValue('happy',0);
     }else if(d?.mouth){
      const eBoost=Math.max(playE,.25);
      em.setValue('aa',Math.min(1,(d.mouth.jawDrop||0)*1.65+eBoost*.25));
@@ -734,8 +756,9 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
      em.setValue('oh',Math.min(1,(d.mouth.lipFunneler||0)*1.3));
      em.setValue('ee',Math.min(1,(d.mouth.lipStretcher||0)*1.2));
      em.setValue('ih',Math.min(1,(d.mouth.lipCornerPuller||0)*1.1));
+     if(highBelting)em.setValue('blink',Math.max(bl,.42));
+     em.setValue('happy',Math.min(.35,playE*.28));
     }else{
-     const vPitch=d?.notes?.[0]?.n??64;
      const syl=Math.sin(s.time*12+(vPitch%5)*.8);
      const open=Math.min(1,Math.max(.38,playE*1.05)*(.65+.35*syl));
      const vIdx=(vPitch+Math.floor(s.time*3))%4;
@@ -744,6 +767,8 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
      em.setValue('ee',vIdx===3?open*.75:0);
      em.setValue('ou',vIdx===2?open*.3:0);
      em.setValue('ih',vIdx===3?open*.35:0);
+     if(highBelting)em.setValue('blink',Math.max(bl,.42));
+     em.setValue('happy',Math.min(.35,playE*.28));
     }
    }
   }

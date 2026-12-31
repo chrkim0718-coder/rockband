@@ -16,3 +16,24 @@
 .lang-btn{padding:4px 9px;font-size:11px;font-weight:700;letter-spacing:.04em;border-radius:6px;background:#1e1e29;border:1px solid #3c3c50;color:#d6d5e6}
 .lang-btn:hover{border-color:#ff6456;color:#fff}
 @media(max-width:620px){.load-msg{width:min(340px,92%);padding:9px 11px}.ad-banner-wrap{margin:14px auto 4px}.ad-banner-inner{padding:6px 8px 8px}.ad-banner-slot{min-height:60px}}
+body.app-mode{background:#0d0e14;overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+body.app-mode header,body.app-mode .hero>div:first-child,body.app-mode .foot,body.app-mode #fullscreen,body.app-mode .ad-banner-wrap{display:none !important}
+body.app-mode main{max-width:none;padding:0 0 24px;margin:0}
+body.app-mode .hero{margin:0;padding:8px 12px;background:#12131c;border-bottom:1px solid #222332;display:block}
+body.app-mode .upload-actions{margin:0;display:flex;gap:8px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+body.app-mode .upload-actions::-webkit-scrollbar{display:none}
+body.app-mode .upload-actions>*{flex:0 0 auto;padding:8px 12px;font-size:13px;border-radius:999px}
+body.app-mode .stage-wrap{border:none;border-radius:0;background:#0d0e14}
+body.app-mode .stagebar{padding:10px 12px;gap:8px;background:#12131c;border-bottom:1px solid #222332;flex-wrap:wrap}
+body.app-mode .stagebar b{font-size:15px}
+body.app-mode .stagebar span{font-size:11px}
+body.app-mode .stage-actions{width:100%;overflow-x:auto;flex-wrap:nowrap;gap:6px;padding-bottom:2px;scrollbar-width:none}
+body.app-mode .stage-actions::-webkit-scrollbar{display:none}
+body.app-mode .stage-actions>*{flex:0 0 auto;max-width:none;padding:7px 11px;font-size:12px;border-radius:999px}
+body.app-mode #viewport{height:46vh;min-height:290px;max-height:540px}
+body.app-mode .transport{padding:10px 12px;gap:8px;background:#141520;border-top:1px solid #222332;border-bottom:1px solid #222332}
+body.app-mode .play,body.app-mode .play-rec{border-radius:999px;padding:9px 14px;font-size:13px}
+body.app-mode .instrument-row{padding:0 12px;margin-top:12px;grid-template-columns:repeat(2,1fr);gap:8px}
+body.app-mode .part{padding:11px;border-radius:12px;background:#161724}
+body.app-mode #error{padding:0 12px;font-size:13px}
+@media(orientation:landscape){body.app-mode #viewport{height:68vh;min-height:240px;max-height:none}body.app-mode .instrument-row{grid-template-columns:repeat(5,1fr)}}

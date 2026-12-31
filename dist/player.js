@@ -901,5 +901,28 @@ $('fullscreen').onclick=()=>{const el=document.querySelector('.stage-wrap');if(d
 window.riffState=snapshot;window.riffRoles=activeRoles;window.riffError=error;
 window.riffPlay=async()=>{if(!player)return false;if(!state().playing){await player.play();updateUI();}return true;};
 window.riffPause=()=>{if(player&&state().playing){player.pause();updateUI();}};
+window.riffLoadExternalAudio=async(url,title,autoPlay=true)=>{
+ try{
+  if(window.riffSetLoading)window.riffSetLoading(L('다운로드한 음악 불러오는 중…','Loading downloaded music…'),25,title||'');
+  const r=await fetch(url);
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const buf=await r.arrayBuffer();
+  const cleanName=(title||'TRACK').replace(/\.(midi?|mp3|wav|m4a|ogg|flac|opus|webm|mp4|aac)$/i,'');
+  if(/\.(midi?)($|\?)/i.test(url)||/\.(midi?)$/i.test(title||'')){
+   setScore(buf,cleanName);
+  }else{
+   await setAudioFile(buf,cleanName);
+  }
+  if(window.riffHideLoading)window.riffHideLoading();
+  if(autoPlay&&player){
+   try{await player.play();updateUI();}catch{}
+  }
+  return true;
+ }catch(e){
+  if(window.riffHideLoading)window.riffHideLoading();
+  error(L('음악 파일을 불러오지 못했어요: ','Could not load audio file: ')+e.message);
+  return false;
+ }
+};
 fetch('neon-circuit.mid').then(r=>{if(!r.ok)throw Error(L('MIDI 다운로드 실패','Failed to download sample MIDI'));return r.arrayBuffer()}).then(b=>setScore(b,'NEON CIRCUIT')).catch(e=>error(e.message));
 setInterval(updateUI,80);
