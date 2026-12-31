@@ -7,7 +7,7 @@ const VRM_BASE='https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/';
 const VROID_BASE=VRM_BASE+'vroid/';
 const FALLBACK_VRM_URL='https://cdn.jsdelivr.net/gh/kaazu/vrm-piano@main/models/VRM1_Constraint_Twist_Sample.vrm';
 
-// Curated open-source VRoid CC0 / VRM 1.0 band casts per Band Style theme
+// Curated open-source fully-dressed VRoid CC0 / VRM 1.0 band casts per Band Style theme
 const BAND_STYLE_CASTS={
  kband:{
   roles:{
@@ -18,7 +18,7 @@ const BAND_STYLE_CASTS={
    drums:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
    keys:VROID_BASE+'beta/Vita.vrm'
   },
-  pool:[VROID_BASE+'beta/Victoria_Rubin.vrm',VROID_BASE+'beta/Vivi.vrm',VROID_BASE+'beta/Sendagaya_Shino.vrm',VROID_BASE+'fem_vroid.vrm',VROID_BASE+'masc_vroid.vrm'],
+  pool:[VROID_BASE+'beta/Victoria_Rubin.vrm',VROID_BASE+'beta/Vivi.vrm',VROID_BASE+'beta/Sendagaya_Shino.vrm',VROID_BASE+'beta/Sakurada_Fumiriya.vrm',VRM_BASE+'Seed-san/vrm/Seed-san.vrm'],
   headbang:1.0,energy:1.0,rimColor:null,rimInt:null
  },
  qwer:{
@@ -30,19 +30,19 @@ const BAND_STYLE_CASTS={
    drums:VROID_BASE+'beta/Sendagaya_Shino.vrm',
    keys:VROID_BASE+'beta/Victoria_Rubin.vrm'
   },
-  pool:[VROID_BASE+'beta/HairSample_Female.vrm',VROID_BASE+'fem_vroid.vrm',VROID_BASE+'stable/AvatarSample_A.vrm',VRM_BASE+'Seed-san/vrm/Seed-san.vrm'],
+  pool:[VROID_BASE+'stable/AvatarSample_A.vrm',VRM_BASE+'Seed-san/vrm/Seed-san.vrm',VROID_BASE+'beta/Vita.vrm',VROID_BASE+'beta/Vivi.vrm'],
   headbang:1.15,energy:1.18,rimColor:0xffb8e6,rimInt:1.55
  },
  metal:{
   roles:{
    vocal:VROID_BASE+'beta/Darkness_Shibu.vrm',
    vocal_m:VROID_BASE+'beta/Darkness_Shibu.vrm',
-   guitar:VROID_BASE+'beta/HairSample_Male.vrm',
-   bass:VROID_BASE+'masc_vroid.vrm',
-   drums:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
-   keys:VROID_BASE+'stable/AvatarSample_C.vrm'
+   guitar:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+   bass:VROID_BASE+'stable/AvatarSample_C.vrm',
+   drums:VROID_BASE+'stable/AvatarSample_B.vrm',
+   keys:VRM_BASE+'Avatar_Orion.vrm'
   },
-  pool:[VROID_BASE+'stable/AvatarSample_B.vrm',VRM_BASE+'Avatar_Orion.vrm',VROID_BASE+'beta/Darkness_Shibu.vrm'],
+  pool:[VROID_BASE+'beta/Darkness_Shibu.vrm',VROID_BASE+'beta/Sendagaya_Shibu.vrm',VROID_BASE+'stable/AvatarSample_B.vrm',VROID_BASE+'stable/AvatarSample_C.vrm'],
   headbang:1.65,energy:1.35,rimColor:0xff3b2f,rimInt:2.1
  },
  visual:{
@@ -54,19 +54,19 @@ const BAND_STYLE_CASTS={
    drums:VROID_BASE+'stable/AvatarSample_B.vrm',
    keys:VROID_BASE+'beta/Sakurada_Fumiriya.vrm'
   },
-  pool:[VROID_BASE+'beta/HairSample_Male.vrm',VROID_BASE+'beta/Vita.vrm',VRM_BASE+'Avatar_Orion.vrm'],
+  pool:[VROID_BASE+'beta/Vita.vrm',VRM_BASE+'Avatar_Orion.vrm',VROID_BASE+'beta/Sendagaya_Shibu.vrm'],
   headbang:1.35,energy:1.22,rimColor:0x8e6bff,rimInt:1.95
  },
  acoustic:{
   roles:{
-   vocal:VROID_BASE+'fem_vroid.vrm',
-   vocal_m:VROID_BASE+'masc_vroid.vrm',
-   guitar:VROID_BASE+'beta/HairSample_Female.vrm',
+   vocal:VROID_BASE+'stable/AvatarSample_A.vrm',
+   vocal_m:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+   guitar:VROID_BASE+'beta/Sendagaya_Shino.vrm',
    bass:VROID_BASE+'stable/AvatarSample_C.vrm',
-   drums:VROID_BASE+'beta/Sendagaya_Shino.vrm',
+   drums:VROID_BASE+'stable/AvatarSample_B.vrm',
    keys:VRM_BASE+'Seed-san/vrm/Seed-san.vrm'
   },
-  pool:[VROID_BASE+'stable/AvatarSample_A.vrm',VROID_BASE+'beta/Vita.vrm',VROID_BASE+'beta/Vivi.vrm'],
+  pool:[VROID_BASE+'beta/Vita.vrm',VROID_BASE+'beta/Vivi.vrm',VROID_BASE+'beta/Victoria_Rubin.vrm'],
   headbang:.68,energy:.82,rimColor:0xffd49e,rimInt:1.35
  }
 };
@@ -625,17 +625,17 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   if(rLA)rLA.rotation.y=-.18;
 
   if(base==='drums'){
-   // Seated behind drum kit
+   // Seated behind drum kit (negative Z spreads left leg outward, positive Z spreads right leg outward)
    if(hips)hips.position.y=.72;
-   if(lUL){lUL.rotation.x=1.25;lUL.rotation.z=.22;}
-   if(rUL){rUL.rotation.x=1.25;rUL.rotation.z=-.22;}
+   if(lUL){lUL.rotation.x=1.25;lUL.rotation.z=-.18;}
+   if(rUL){rUL.rotation.x=1.25;rUL.rotation.z=.18;}
    if(lLL)lLL.rotation.x=-1.30;
    if(rLL)rLL.rotation.x=-1.30;
   }else{
-   // Wide rock-band standing stance
-   const spread=base==='guitar'||base==='bass'?.16:.10;
-   if(lUL)lUL.rotation.z=spread;
-   if(rUL)rUL.rotation.z=-spread;
+   // Wide rock-band standing stance (flip Z sign so legs spread OUTWARD, never crossed!)
+   const spread=base==='guitar'||base==='bass'?.14:.08;
+   if(lUL)lUL.rotation.z=-spread;
+   if(rUL)rUL.rotation.z=spread;
   }
 
   // Smooth, stylish live motions scaled by Band Style (Metal = aggressive headbang, QWER = bouncy, Acoustic = smooth)
