@@ -84,6 +84,19 @@ window.riffI18n = (() => {
     }
 
     // Stagebar selects & actions
+    const bs = document.getElementById('bandStyle');
+    if (bs) {
+      bs.setAttribute('aria-label', L('밴드 스타일', 'Band Style'));
+      const map = {
+        kband: ['K-밴드 (기본)', 'K-Band (Classic)'],
+        qwer: ['걸밴드 (QWER)', 'Girl Band (QWER)'],
+        metal: ['올드스쿨 메탈', 'Old-School Metal'],
+        visual: ['비주얼 록 (J-ROCK)', 'Visual Rock (J-Rock)'],
+        acoustic: ['인디 · 어쿠스틱', 'Indie · Acoustic']
+      };
+      for (const opt of bs.options) if (map[opt.value]) opt.textContent = L(...map[opt.value]);
+    }
+
     const vg = document.getElementById('vocalGender');
     if (vg) {
       vg.setAttribute('aria-label', L('보컬 성별', 'Vocal Gender'));

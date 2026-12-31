@@ -202,8 +202,15 @@ function ensureRoleMeta(id){
  }
 }
 
-const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme'),vrmWrap=document.getElementById('vrmWrap'),vrmFile=document.getElementById('vrmFile');
+const R=document.getElementById('camera'),bgSelect=document.getElementById('bgTheme'),bandStyleSelect=document.getElementById('bandStyle'),vrmWrap=document.getElementById('vrmWrap'),vrmFile=document.getElementById('vrmFile');
 let current='lite',hi=null,highLoading=false,low=null,vrmStage=null,vrmLoading=false,softwareFallback=false;
+const BAND_STYLES={
+ kband:{guitar:0xb8293d,bass:0x234c82,keys:0xaa1f26,extraGtr:[0xc97b36,0x2a6f8e,0x6e3580],metalness:.22,roughness:.24},
+ qwer:{guitar:0xf58fb8,bass:0x78d6c6,keys:0xf4f1f8,extraGtr:[0x98b4ff,0xffc978,0xc39bff],metalness:.14,roughness:.22},
+ metal:{guitar:0x14141a,bass:0x2b0b12,keys:0x17171f,extraGtr:[0x7a0c18,0x22242c,0x3c1020],metalness:.55,roughness:.20},
+ visual:{guitar:0x5d2e8c,bass:0x172b4d,keys:0x201836,extraGtr:[0x1e7d8c,0x99266b,0x3c2c70],metalness:.46,roughness:.20},
+ acoustic:{guitar:0xb5672c,bass:0x6b3e22,keys:0x4a2e1d,extraGtr:[0xc98a4a,0x7d4c2a,0x9e6334],metalness:.08,roughness:.36}
+};
 const BG_THEMES={
  rehearsal:{light:'studio',bgA:'#2c303a',bgB:'#14161b',exp:1.08,floor:0x3a2e25,apron:0x1f1915,wall:0x221d19,slatA:0x5c4432,slatB:0x3f3024,showWall:true},
  white:{light:'studio',bgA:'#f4f3ef',bgB:'#d9d7d0',exp:1.05,floor:0xe7e5df,apron:0xd0cec6,wall:0xf0eee8,slatA:0xe4e1d9,slatB:0xebe9e2,showWall:false},
@@ -552,7 +559,7 @@ function stageSet(T,scene){
   for(let i=0;i<3;i++){const knob=mesh(new T.CylinderGeometry(1.3,1.3,1.2,10),chrome,-12+i*4,-13,3.8,g);knob.rotation.x=Math.PI/2;}
   const strap=bar([x-rtX*18+fwdX*7,134,z-rtZ*18+fwdZ*7],[x+rtX*6+fwdX*22,95,z+rtZ*6+fwdZ*22],2.2,dark);
   g.updateMatrixWorld(true);
-  return {g,strap,scale,bridgeX,nutX,neckW,nStrings};
+  return {g,strap,bodyMat,scale,bridgeX,nutX,neckW,nStrings};
  }
 
  function buildKeyboard(id,minKey,maxKey,is88){
@@ -570,7 +577,8 @@ function stageSet(T,scene){
   const whiteW=is88?2.35:2.25,totalW=whiteCount*whiteW,chassisW=totalW+10;
 
   // Iconic red Nord-style stage piano body & walnut wooden cheek blocks
-  box(chassisW,9.5,35,is88?mat(0xaa1f26,.32,.24):dark,0,-2.5,-4,kg);
+  const chassisMat=is88?mat(0xaa1f26,.32,.24):mat(0x16171d,.75,.12);
+  box(chassisW,9.5,35,chassisMat,0,-2.5,-4,kg);
   box(4.2,11.5,36,walnut,-chassisW/2-1.8,-1.5,-4,kg);
   box(4.2,11.5,36,walnut,chassisW/2+1.8,-1.5,-4,kg);
   box(chassisW-2,3.5,14,black,0,4.0,-14.5,kg);
@@ -629,7 +637,7 @@ function stageSet(T,scene){
    }
   }
   kg.updateMatrixWorld(true);
-  return {g:kg,keyMap,minKey,maxKey};
+  return {g:kg,chassisMat,keyMap,minKey,maxKey};
  }
 
  // 1. Vocal boom mic stand (placed 4cm further forward & slightly to vocalist's right so arm never clips chest)
@@ -799,7 +807,28 @@ function stageSet(T,scene){
   return th;
  }
 
- return {grp,mesh,box,bar,mat,instrument,ensureInstrument,setInstrumentVisible,applyTheme};
+ function applyBandStyle(styleKey){
+  const bs=BAND_STYLES[styleKey]||BAND_STYLES.kband;
+  for(const [id,inst] of Object.entries(instrument)){
+   const base=roleBaseType(id);
+   if(base==='guitar'&&inst.bodyMat){
+    const num=Math.max(1,parseInt(id.replace(/^\D+/,''),10)||1);
+    const col=num===1?bs.guitar:bs.extraGtr[(num-2)%bs.extraGtr.length];
+    inst.bodyMat.color.setHex(col);
+    inst.bodyMat.metalness=bs.metalness;
+    inst.bodyMat.roughness=bs.roughness;
+   }else if(base==='bass'&&inst.bodyMat){
+    inst.bodyMat.color.setHex(bs.bass);
+    inst.bodyMat.metalness=bs.metalness;
+    inst.bodyMat.roughness=bs.roughness;
+   }else if(base==='keys'&&inst.chassisMat&&id==='keys'){
+    inst.chassisMat.color.setHex(bs.keys);
+   }
+  }
+  return bs;
+ }
+
+ return {grp,mesh,box,bar,mat,instrument,ensureInstrument,setInstrumentVisible,applyTheme,applyBandStyle};
 }
 
 // -------------------- Real Instrument World-Space Target Calculation --------------------
@@ -1239,6 +1268,7 @@ function ensureLow(){
  low={
   syncLineup,
   setTheme(k){const th=set.applyTheme(k);scene.background.set(th.bgA);},
+  setBandStyle(k){set.applyBandStyle(k);},
   resize(){const {width,height}=vp.getBoundingClientRect();renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();},
   draw(s,dt){
    for(const id of roleIds){
@@ -1553,7 +1583,8 @@ async function setupHi(){
   stage.exposure.value=th.exp;
  }
  setTheme(bgSelect?.value||'rehearsal');
- return {draw,syncLineup,setTheme,resize(){const {width,height}=vp.getBoundingClientRect();stage.resize(width,height,Math.min(devicePixelRatio,1.0))}};
+ set.applyBandStyle(bandStyleSelect?.value||'kband');
+ return {draw,syncLineup,setTheme,setBandStyle(k){set.applyBandStyle(k);},resize(){const {width,height}=vp.getBoundingClientRect();stage.resize(width,height,Math.min(devicePixelRatio,1.0))}};
 }
 
 // Listen for dynamic MIDI/MP3 lineup & vocal gender changes from player.js
@@ -1585,6 +1616,7 @@ async function switchToLite(msg){
    vrmStage=await createVrmLiteStage({
     canvas,vp,stageSet,locations,stances,configs,ensureRoleMeta,roleBaseType,updateAndGetTargets,camGoal,cameraStep,badge,camSelect:R,
     themeKey:bgSelect?.value||'rehearsal',
+    bandStyleKey:bandStyleSelect?.value||'kband',
     onStatus:(txt,pct)=>{setLoad(txt,pct,vrmSub);}
    });
    await vrmStage.syncLineup(roleIds,vocalSex);
@@ -1641,6 +1673,19 @@ bgSelect?.addEventListener('change',()=>{
  hi?.setTheme(k);
  vrmStage?.setTheme(k);
  low?.setTheme(k);
+});
+
+bandStyleSelect?.addEventListener('change',async()=>{
+ const k=bandStyleSelect.value;
+ hi?.setBandStyle?.(k);
+ low?.setBandStyle?.(k);
+ if(vrmStage){
+  const stSub=L('선택한 밴드 스타일 VRM 아바타를 불러오는 중입니다 (최초 1회 캐시)','Loading VRM cast for selected band style (cached once)');
+  setLoad(L('밴드 스타일 전환 중…','Switching band style…'),15,stSub);
+  try{await vrmStage.setBandStyle(k);}
+  catch(err){window.riffError(L('밴드 스타일 변경 오류: ','Failed to switch band style: ')+err.message);}
+  finally{hideLoad();}
+ }
 });
 
 vrmFile?.addEventListener('change',async e=>{

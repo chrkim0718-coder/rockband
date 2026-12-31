@@ -3,39 +3,80 @@
 const THREE_URL='https://esm.sh/three@0.175.0';
 const GLTF_URL='https://esm.sh/three@0.175.0/examples/jsm/loaders/GLTFLoader.js';
 const VRM_URL='https://esm.sh/@pixiv/three-vrm@3.4.2?deps=three@0.175.0';
-const VROID_BASE='https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/vroid/';
+const VRM_BASE='https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/';
+const VROID_BASE=VRM_BASE+'vroid/';
 const FALLBACK_VRM_URL='https://cdn.jsdelivr.net/gh/kaazu/vrm-piano@main/models/VRM1_Constraint_Twist_Sample.vrm';
 
-// 5+ distinct, fully-dressed open-source VRoid Studio CC0 / VRM 1.0 avatars (no robot arms, no blank mannequins!)
-const ROLE_VRM_URLS={
- vocal:VROID_BASE+'stable/AvatarSample_A.vrm',
- vocal_m:VROID_BASE+'stable/AvatarSample_C.vrm',
- guitar:VROID_BASE+'stable/AvatarSample_B.vrm',
- bass:VROID_BASE+'stable/AvatarSample_C.vrm',
- drums:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
- keys:FALLBACK_VRM_URL,
- guitar2:VROID_BASE+'beta/Vita.vrm',
- brass:VROID_BASE+'beta/Sendagaya_Shino.vrm',
- strings:VROID_BASE+'beta/Vivi.vrm',
- synth:VROID_BASE+'beta/Victoria_Rubin.vrm'
+// Curated open-source VRoid CC0 / VRM 1.0 band casts per Band Style theme
+const BAND_STYLE_CASTS={
+ kband:{
+  roles:{
+   vocal:VROID_BASE+'stable/AvatarSample_A.vrm',
+   vocal_m:VROID_BASE+'stable/AvatarSample_C.vrm',
+   guitar:VROID_BASE+'stable/AvatarSample_B.vrm',
+   bass:VROID_BASE+'stable/AvatarSample_C.vrm',
+   drums:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+   keys:VROID_BASE+'beta/Vita.vrm'
+  },
+  pool:[VROID_BASE+'beta/Victoria_Rubin.vrm',VROID_BASE+'beta/Vivi.vrm',VROID_BASE+'beta/Sendagaya_Shino.vrm',VROID_BASE+'fem_vroid.vrm',VROID_BASE+'masc_vroid.vrm'],
+  headbang:1.0,energy:1.0,rimColor:null,rimInt:null
+ },
+ qwer:{
+  roles:{
+   vocal:VROID_BASE+'beta/Sakurada_Fumiriya.vrm',
+   vocal_m:VROID_BASE+'beta/Sakurada_Fumiriya.vrm',
+   guitar:VROID_BASE+'beta/Vita.vrm',
+   bass:VROID_BASE+'beta/Vivi.vrm',
+   drums:VROID_BASE+'beta/Sendagaya_Shino.vrm',
+   keys:VROID_BASE+'beta/Victoria_Rubin.vrm'
+  },
+  pool:[VROID_BASE+'beta/HairSample_Female.vrm',VROID_BASE+'fem_vroid.vrm',VROID_BASE+'stable/AvatarSample_A.vrm',VRM_BASE+'Seed-san/vrm/Seed-san.vrm'],
+  headbang:1.15,energy:1.18,rimColor:0xffb8e6,rimInt:1.55
+ },
+ metal:{
+  roles:{
+   vocal:VROID_BASE+'beta/Darkness_Shibu.vrm',
+   vocal_m:VROID_BASE+'beta/Darkness_Shibu.vrm',
+   guitar:VROID_BASE+'beta/HairSample_Male.vrm',
+   bass:VROID_BASE+'masc_vroid.vrm',
+   drums:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
+   keys:VROID_BASE+'stable/AvatarSample_C.vrm'
+  },
+  pool:[VROID_BASE+'stable/AvatarSample_B.vrm',VRM_BASE+'Avatar_Orion.vrm',VROID_BASE+'beta/Darkness_Shibu.vrm'],
+  headbang:1.65,energy:1.35,rimColor:0xff3b2f,rimInt:2.1
+ },
+ visual:{
+  roles:{
+   vocal:VROID_BASE+'beta/Victoria_Rubin.vrm',
+   vocal_m:VROID_BASE+'beta/Darkness_Shibu.vrm',
+   guitar:VROID_BASE+'beta/Darkness_Shibu.vrm',
+   bass:VROID_BASE+'beta/Vivi.vrm',
+   drums:VROID_BASE+'stable/AvatarSample_B.vrm',
+   keys:VROID_BASE+'beta/Sakurada_Fumiriya.vrm'
+  },
+  pool:[VROID_BASE+'beta/HairSample_Male.vrm',VROID_BASE+'beta/Vita.vrm',VRM_BASE+'Avatar_Orion.vrm'],
+  headbang:1.35,energy:1.22,rimColor:0x8e6bff,rimInt:1.95
+ },
+ acoustic:{
+  roles:{
+   vocal:VROID_BASE+'fem_vroid.vrm',
+   vocal_m:VROID_BASE+'masc_vroid.vrm',
+   guitar:VROID_BASE+'beta/HairSample_Female.vrm',
+   bass:VROID_BASE+'stable/AvatarSample_C.vrm',
+   drums:VROID_BASE+'beta/Sendagaya_Shino.vrm',
+   keys:VRM_BASE+'Seed-san/vrm/Seed-san.vrm'
+  },
+  pool:[VROID_BASE+'stable/AvatarSample_A.vrm',VROID_BASE+'beta/Vita.vrm',VROID_BASE+'beta/Vivi.vrm'],
+  headbang:.68,energy:.82,rimColor:0xffd49e,rimInt:1.35
+ }
 };
 
-const VRM_POOL=[
- VROID_BASE+'beta/Vita.vrm',
- VROID_BASE+'beta/Victoria_Rubin.vrm',
- VROID_BASE+'beta/Vivi.vrm',
- VROID_BASE+'beta/Sendagaya_Shino.vrm',
- VROID_BASE+'beta/Sendagaya_Shibu.vrm',
- VROID_BASE+'stable/AvatarSample_B.vrm',
- VROID_BASE+'stable/AvatarSample_C.vrm',
- VROID_BASE+'stable/AvatarSample_A.vrm',
- FALLBACK_VRM_URL
-];
-function vrmUrlForRole(id,cfgKey){
- if(ROLE_VRM_URLS[cfgKey])return ROLE_VRM_URLS[cfgKey];
- if(ROLE_VRM_URLS[id])return ROLE_VRM_URLS[id];
+function vrmUrlForRole(id,cfgKey,styleKey='kband'){
+ const st=BAND_STYLE_CASTS[styleKey]||BAND_STYLE_CASTS.kband;
+ if(st.roles[cfgKey])return st.roles[cfgKey];
+ if(st.roles[id])return st.roles[id];
  let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;
- return VRM_POOL[h%VRM_POOL.length];
+ return st.pool[h%st.pool.length]||FALLBACK_VRM_URL;
 }
 let depsPromise=null;
 const vrmUrlCache=new Map();
@@ -377,7 +418,7 @@ function applyVrmHandArticulation(entry,hum,id,side,poseName,d,s,dt,playE){
  lerpBone(pfx+'ThumbDistal',0,0,sgn*thumb[2]);
 }
 
-export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,configs,ensureRoleMeta,roleBaseType,updateAndGetTargets,camGoal,cameraStep,badge,camSelect,themeKey,onStatus}){
+export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,configs,ensureRoleMeta,roleBaseType,updateAndGetTargets,camGoal,cameraStep,badge,camSelect,themeKey,bandStyleKey='kband',onStatus}){
  const baseOf=id=>roleBaseType?roleBaseType(id):(id==='synth'?'keys':id.replace(/\d+$/,''));
  onStatus?.(VRM_L('3D VRM 엔진 모듈 불러오는 중…','Loading 3D VRM engine modules…'),12);
  const {THREE,GLTFLoader,VRM}=await loadDeps();
@@ -406,9 +447,10 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
  const rimL=new THREE.DirectionalLight(0xd8e4ff,1.1);rimL.position.set(240,280,-300);scene.add(rimL);
 
  const set=stageSet(THREE,scene);
- const members={}; // key -> { vrm, root, blinkT, nextBlink }
+ const members={}; // cacheKey (bandStyle:roleKey) -> { vrm, root, blinkT, nextBlink }
  const customVrmBuffers={}; // roleId -> ArrayBuffer
- let activeIds=[],vocalSex='f',spawning=false;
+ let activeIds=[],vocalSex='f',bandStyle=bandStyleKey||'kband',currentTheme=themeKey||'rehearsal',spawning=false;
+ const memberKey=id=>bandStyle+':'+(id==='vocal'?('vocal_'+vocalSex):id);
 
  async function loadVrmFromBuffer(arrayBuffer,roleId,cfgKey){
   const loader=new GLTFLoader();
@@ -443,9 +485,9 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
 
  async function spawnVrmMember(id,idx,total,cfgKey=id){
   ensureRoleMeta?.(id);
-  const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
+  const storeKey=memberKey(id);
   if(members[storeKey])return members[storeKey];
-  const url=vrmUrlForRole(id,cfgKey);
+  const url=vrmUrlForRole(id,cfgKey,bandStyle);
   const startPct=Math.round(22+((idx-1)/total)*74);
   const endPct=Math.round(22+(idx/total)*76);
   onStatus?.(VRM_L('VRM 라이트 밴드 준비 중 · ','Preparing VRM Lite band · ')+idx+'/'+total,startPct);
@@ -453,16 +495,25 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   const entry=await loadVrmFromBuffer(buf,id,cfgKey);
   onStatus?.(VRM_L('VRM 라이트 밴드 준비 중 · ','Preparing VRM Lite band · ')+idx+'/'+total,endPct);
   members[storeKey]=entry;
-  if(id==='vocal')members.vocal=entry;
   return entry;
+ }
+
+ function updateVisibility(){
+  const visibleKeys=new Set(activeIds.map(id=>memberKey(id)));
+  for(const [k,entry] of Object.entries(members)){
+   entry.root.visible=visibleKeys.has(k);
+  }
+  for(const id of Object.keys(set.instrument)){
+   if(id==='vocal')continue;
+   set.setInstrumentVisible(id,activeIds.includes(id));
+  }
  }
 
  async function syncLineup(ids,vSex=vocalSex){
   activeIds=[...ids];
   vocalSex=vSex==='m'?'m':'f';
   if(spawning)return;
-  const vocalStoreKey='vocal_'+vocalSex;
-  const missing=ids.filter(id=>id==='vocal'?!members[vocalStoreKey]:!members[id]);
+  const missing=ids.filter(id=>!members[memberKey(id)]);
   if(missing.length){
    spawning=true;
    try{
@@ -473,7 +524,7 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
      ensureRoleMeta?.(id);
      set.ensureInstrument(id);
      const cfgKey=id==='vocal'?(vocalSex==='m'?'vocal_m':'vocal'):id;
-     const url=vrmUrlForRole(id,cfgKey);
+     const url=vrmUrlForRole(id,cfgKey,bandStyle);
      const buf=customVrmBuffers[id]||await fetchVrmBytes(url,id);
      fetchedCount++;
      onStatus?.(VRM_L('VRM 아바타 준비 중 · ','Preparing VRM avatars · ')+fetchedCount+'/'+total,Math.round(24+(fetchedCount/total)*36));
@@ -481,27 +532,17 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
     }));
     for(let i=0;i<prefetched.length;i++){
      const {id,cfgKey,buf}=prefetched[i];
-     const storeKey=id==='vocal'?('vocal_'+vocalSex):id;
+     const storeKey=memberKey(id);
      if(!members[storeKey]){
       onStatus?.(VRM_L('VRM 밴드 무대 배치 중 · ','Placing VRM band on stage · ')+(i+1)+'/'+total,Math.round(62+((i+1)/total)*34));
       const entry=await loadVrmFromBuffer(buf.slice(0),id,cfgKey);
       members[storeKey]=entry;
-      if(id==='vocal')members.vocal=entry;
      }
     }
    }finally{spawning=false;}
   }
-  if(members[vocalStoreKey])members.vocal=members[vocalStoreKey];
-  for(const k of Object.keys(members)){
-   if(k==='vocal')continue;
-   if(k==='vocal_f'||k==='vocal_m'){
-    members[k].root.visible=ids.includes('vocal')&&k===vocalStoreKey;
-   }else{
-    const on=ids.includes(k);
-    members[k].root.visible=on;
-    set.setInstrumentVisible(k,on);
-   }
-  }
+  set.applyBandStyle?.(bandStyle);
+  updateVisibility();
  }
 
  // Allow user to replace a band member (or vocalist) with their own .vrm file!
@@ -512,29 +553,46 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    const roleId=targetsOrder[i];
    const buf=await files[i].arrayBuffer();
    customVrmBuffers[roleId]=buf;
-   const storeKey=roleId==='vocal'?('vocal_'+vocalSex):roleId;
+   const storeKey=memberKey(roleId);
    if(members[storeKey]){
     scene.remove(members[storeKey].root);
     delete members[storeKey];
    }
    await spawnVrmMember(roleId,i+1,files.length,roleId==='vocal'?(vocalSex==='m'?'vocal_m':'vocal'):roleId);
   }
+  updateVisibility();
+ }
+
+ function applyLighting(){
+  const th=set.applyTheme(currentTheme);
+  scene.background.set(th.bgA);
+  const st=BAND_STYLE_CASTS[bandStyle]||BAND_STYLE_CASTS.kband;
+  if(currentTheme==='sunset'){
+   keyL.color.setHex(0xffb580);keyL.intensity=2.4;
+   hemi.color.setHex(0xffc9a8);hemi.groundColor.setHex(0x3a2844);hemi.intensity=1.45;
+   rimL.color.setHex(st.rimColor||0xff8c5a);rimL.intensity=st.rimInt||1.6;
+  }else{
+   keyL.color.setHex(bandStyle==='metal'?0xffe4d6:0xfff5e8);
+   keyL.intensity=th.light==='night'?1.4:th.light==='daylight'?2.5:2.2;
+   hemi.color.setHex(0xf6f8ff);hemi.groundColor.setHex(0x3a3842);hemi.intensity=th.light==='night'?.85:1.55;
+   rimL.color.setHex(st.rimColor||0xd8e4ff);
+   rimL.intensity=st.rimInt||1.1;
+  }
  }
 
  function setTheme(k){
-  const th=set.applyTheme(k);
-  scene.background.set(th.bgA);
-  if(k==='sunset'){
-   keyL.color.setHex(0xffb580);keyL.intensity=2.4;
-   hemi.color.setHex(0xffc9a8);hemi.groundColor.setHex(0x3a2844);hemi.intensity=1.45;
-   rimL.color.setHex(0xff8c5a);rimL.intensity=1.6;
-  }else{
-   keyL.color.setHex(0xfff5e8);keyL.intensity=th.light==='night'?1.4:th.light==='daylight'?2.5:2.2;
-   hemi.color.setHex(0xf6f8ff);hemi.groundColor.setHex(0x3a3842);hemi.intensity=th.light==='night'?.85:1.55;
-   rimL.color.setHex(0xd8e4ff);rimL.intensity=1.1;
-  }
+  currentTheme=k||'rehearsal';
+  applyLighting();
  }
- setTheme(themeKey||'rehearsal');
+
+ async function setBandStyle(k){
+  bandStyle=BAND_STYLE_CASTS[k]?k:'kband';
+  set.applyBandStyle?.(bandStyle);
+  applyLighting();
+  if(activeIds.length)await syncLineup(activeIds,vocalSex);
+ }
+ setTheme(currentTheme);
+ set.applyBandStyle?.(bandStyle);
 
  function poseVrm(id,entry,tar,d,s,dt,bandE){
   const {vrm}=entry,hum=vrm.humanoid;if(!hum)return;
@@ -580,29 +638,31 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    if(rUL)rUL.rotation.z=-spread;
   }
 
-  // Smooth, stylish live motions (strictly active-only, damped so hair & torso never jitter!)
+  // Smooth, stylish live motions scaled by Band Style (Metal = aggressive headbang, QWER = bouncy, Acoustic = smooth)
+  const styleCfg=BAND_STYLE_CASTS[bandStyle]||BAND_STYLE_CASTS.kband;
+  const hb=styleCfg.headbang||1.0,en=styleCfg.energy||1.0;
   if(s.playing&&isPlayingPart){
    if(base==='guitar'){
-    if(spine){spine.rotation.x=.09*playE+.04*beatSin*playE;spine.rotation.z=halfSin*.055*playE;}
-    if(head)head.rotation.x=.11*beatSin*playE;
+    if(spine){spine.rotation.x=(.09+.04*beatSin)*playE*en;spine.rotation.z=halfSin*.055*playE*en;}
+    if(head)head.rotation.x=.11*beatSin*playE*hb;
    }else if(base==='bass'){
     const slow=Math.sin(s.time*(s.bpm/120)*Math.PI+1.9);
-    if(spine){spine.rotation.x=-.03*playE;spine.rotation.z=-slow*.06*playE;}
-    if(head)head.rotation.x=.08*beatBounce*playE;
+    if(spine){spine.rotation.x=-.03*playE*en;spine.rotation.z=-slow*.06*playE*en;}
+    if(head)head.rotation.x=.08*beatBounce*playE*hb;
    }else if(base==='drums'){
-    if(spine){spine.rotation.x=.08+.06*beatSin*playE;spine.rotation.y=halfSin*.10*playE;}
-    if(head)head.rotation.x=.14*beatSin*playE;
+    if(spine){spine.rotation.x=(.08+.06*beatSin*playE)*en;spine.rotation.y=halfSin*.10*playE*en;}
+    if(head)head.rotation.x=.14*beatSin*playE*hb;
    }else if(base==='keys'){
-    if(spine){spine.rotation.x=.06+.04*beatSin*playE;spine.rotation.z=halfSin*.07*playE;}
-    if(head)head.rotation.x=.10*beatSin*playE;
+    if(spine){spine.rotation.x=(.06+.04*beatSin*playE)*en;spine.rotation.z=halfSin*.07*playE*en;}
+    if(head)head.rotation.x=.10*beatSin*playE*hb;
    }else if(base==='vocal'){
     const vPitch=d.notes?.length?d.notes[0].n:64;
     const highReg=Math.max(0,Math.min(1,(vPitch-69)/11))*playE;
-    if(spine){spine.rotation.x=.03*playE-.07*highReg;spine.rotation.z=Math.sin(s.time*1.2)*.04*playE;}
-    if(head)head.rotation.x=.05*beatSin*playE-.11*highReg;
+    if(spine){spine.rotation.x=.03*playE*en-.07*highReg;spine.rotation.z=Math.sin(s.time*1.2)*.04*playE*en;}
+    if(head)head.rotation.x=.05*beatSin*playE*hb-.11*highReg;
    }
   }else if(s.playing){
-   if(head)head.rotation.x=Math.min(.03,bandE*.04)*beatSin;
+   if(head)head.rotation.x=Math.min(.03,bandE*.04)*beatSin*hb;
   }
 
   entry.root.updateMatrixWorld(true);
@@ -660,6 +720,7 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
   syncLineup,
   loadCustomVrm,
   setTheme,
+  setBandStyle,
   resize(){
    const {width,height}=vp.getBoundingClientRect();
    renderer.setSize(width,height,false);
@@ -672,7 +733,7 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    cameraStep(THREE,camera,g,dt,camSelect.value==='free');
    const bandE=activeIds.reduce((a,k)=>a+(s.roles[k]?.energy||0),0)/Math.max(1,activeIds.length);
    for(const id of activeIds){
-    const entry=id==='vocal'?members.vocal:members[id];
+    const entry=members[memberKey(id)];
     if(!entry)continue;
     const d=s.roles[id]||{energy:0,note:null,hit:0,notes:[],recent:[],mouth:null};
     const tar=updateAndGetTargets(THREE,set,id,d,s.time,s.beatPhase,dt,s.playing);
