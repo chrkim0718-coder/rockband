@@ -216,6 +216,7 @@ const BG_THEMES={
  white:{light:'studio',bgA:'#f4f3ef',bgB:'#d9d7d0',exp:1.05,floor:0xe7e5df,apron:0xd0cec6,wall:0xf0eee8,slatA:0xe4e1d9,slatB:0xebe9e2,showWall:false},
  club:{light:'night',bgA:'#171d32',bgB:'#070910',exp:1.30,floor:0x181a24,apron:0x0f1018,wall:0x101321,slatA:0x2d2444,slatB:0x1a1e30,showWall:true},
  sunset:{light:'daylight',bgA:'#d97b54',bgB:'#2d2240',exp:.88,floor:0x343238,apron:0x222026,wall:0x2c2432,slatA:0x4a3444,slatB:0x362838,showWall:false},
+ festival:{light:'night',bgA:'#0f1730',bgB:'#070a14',exp:1.24,floor:0x1b1d26,apron:0x101219,wall:0x121624,slatA:0x262e48,slatB:0x1a2033,showWall:false},
  minimal:{light:'studio',bgA:'#20222a',bgB:'#0e1015',exp:1.06,floor:0x1e2028,apron:0x14151c,wall:0x161820,slatA:0x262934,slatB:0x1d2029,showWall:true}
 };
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -490,6 +491,114 @@ function stageSet(T,scene){
   const tDeck=new T.Mesh(new T.CylinderGeometry(24,18,22,16),towerMat);tDeck.position.set(tx,220,tz);rooftopGroup.add(tDeck);
   const tSpire=new T.Mesh(new T.CylinderGeometry(1.2,3.5,85,8),towerMat);tSpire.position.set(tx,272,tz);rooftopGroup.add(tSpire);
   const tBeacon=new T.Mesh(new T.SphereGeometry(4,10,8),new T.MeshBasicMaterial({color:0xff7256}));tBeacon.position.set(tx,315,tz);rooftopGroup.add(tBeacon);
+ }
+
+ // Outdoor Rock Festival 3D Stage (starry night sky + truss towers & roof + LED screen + line-array speakers + stage beams)
+ const festivalGroup=new T.Group();festivalGroup.visible=false;grp.add(festivalGroup);
+ {
+  const fSkyC=document.createElement('canvas');fSkyC.width=512;fSkyC.height=512;
+  const fsctx=fSkyC.getContext('2d');
+  const fgrad=fsctx.createLinearGradient(0,0,0,512);
+  fgrad.addColorStop(0.00,'#060916');
+  fgrad.addColorStop(0.35,'#0e1633');
+  fgrad.addColorStop(0.68,'#1c254a');
+  fgrad.addColorStop(0.88,'#31294f');
+  fgrad.addColorStop(1.00,'#1b2430');
+  fsctx.fillStyle=fgrad;fsctx.fillRect(0,0,512,512);
+  // Crisp stars in upper night sky
+  for(let i=0;i<90;i++){
+   const sx=(i*173)%512,sy=(i*97)%260,sr=(i%3===0)?1.6:0.9;
+   fsctx.fillStyle=`rgba(235,242,255,${0.35+(i%5)*0.14})`;
+   fsctx.beginPath();fsctx.arc(sx,sy,sr,0,Math.PI*2);fsctx.fill();
+  }
+  // Subtle festival horizon glow
+  const hGlow=fsctx.createRadialGradient(256,420,10,256,420,210);
+  hGlow.addColorStop(0,'rgba(110,145,255,0.28)');
+  hGlow.addColorStop(0.5,'rgba(255,95,155,0.14)');
+  hGlow.addColorStop(1,'rgba(20,25,45,0)');
+  fsctx.fillStyle=hGlow;fsctx.fillRect(0,220,512,292);
+  const fSkyTex=new T.CanvasTexture(fSkyC);
+  if(T.SRGBColorSpace)fSkyTex.colorSpace=T.SRGBColorSpace;
+  const fSkyDome=new T.Mesh(
+   new T.SphereGeometry(1500,32,20),
+   new T.MeshBasicMaterial({map:fSkyTex,side:T.BackSide,depthWrite:false,fog:false})
+  );
+  fSkyDome.position.set(0,180,0);
+  festivalGroup.add(fSkyDome);
+
+  // Outdoor festival grass/ground plane extending around the stage
+  const field=new T.Mesh(new T.PlaneGeometry(2800,2400),mat(0x16221b,.96,.02));
+  field.rotation.x=-Math.PI/2;field.position.set(0,-16,-200);
+  festivalGroup.add(field);
+
+  // Heavy steel festival truss towers (4 corners) + overhead truss frame + roof canopy
+  const trussMat=mat(0x2d323e,.38,.78);
+  const roofMat=mat(0x141720,.82,.12);
+  for(const [tx,tz] of [[-370,-176],[370,-176],[-370,136],[370,136]]){
+   for(const ox of [-6,6])for(const oz of [-6,6])box(2.2,290,2.2,trussMat,tx+ox,145,tz+oz,festivalGroup);
+   for(let ty=24;ty<=276;ty+=36)box(14,2,14,trussMat,tx,ty,tz,festivalGroup);
+  }
+  // Overhead horizontal trusses (front, back, left, right)
+  for(const tz of [-176,136]){
+   for(const oy of [276,288])box(754,2.8,14,trussMat,0,oy,tz,festivalGroup);
+  }
+  for(const tx of [-370,370]){
+   for(const oy of [276,288])box(14,2.8,326,trussMat,tx,oy,-20,festivalGroup);
+  }
+  // Arched festival canopy roof + front header fascia
+  box(768,6,336,roofMat,0,295,-20,festivalGroup);
+  box(768,18,6,mat(0x1c2030,.6,.2),0,286,146,festivalGroup);
+
+  // Backstage widescreen LED concert screen with glowing festival graphic
+  const ledC=document.createElement('canvas');ledC.width=512;ledC.height=256;
+  const lctx=ledC.getContext('2d');
+  const lg=lctx.createLinearGradient(0,0,512,256);
+  lg.addColorStop(0,'#131736');lg.addColorStop(.5,'#2c1642');lg.addColorStop(1,'#10263f');
+  lctx.fillStyle=lg;lctx.fillRect(0,0,512,256);
+  for(let i=0;i<32;i++){
+   const bh=36+Math.abs(Math.sin(i*.45)*110)+((i*29)%42);
+   const col=i%3===0?'rgba(255,100,90,.42)':i%3===1?'rgba(105,190,255,.38)':'rgba(186,120,255,.38)';
+   lctx.fillStyle=col;
+   lctx.fillRect(8+i*15.5,244-bh,11,bh);
+  }
+  lctx.fillStyle='rgba(255,255,255,0.88)';
+  lctx.font='900 44px sans-serif';lctx.textAlign='center';
+  lctx.fillText('LIVE FEST',256,118);
+  lctx.fillStyle='rgba(255,165,130,0.85)';
+  lctx.font='700 18px monospace';
+  lctx.fillText('OUTDOOR ROCK STAGE',256,152);
+  const ledTex=new T.CanvasTexture(ledC);
+  if(T.SRGBColorSpace)ledTex.colorSpace=T.SRGBColorSpace;
+  box(436,196,6,dark,0,126,-184,festivalGroup);
+  const ledPanel=new T.Mesh(new T.PlaneGeometry(424,184),new T.MeshBasicMaterial({map:ledTex}));
+  ledPanel.position.set(0,126,-180.5);
+  festivalGroup.add(ledPanel);
+
+  // Hanging Line-Array PA speakers on left & right truss
+  for(const sx of [-318,318]){
+   for(let i=0;i<5;i++){
+    const sp=box(44,14,24,black,sx,238-i*16,120,festivalGroup);
+    sp.rotation.x=i*.05;
+   }
+  }
+
+  // Glowing overhead truss par-can lights + subtle volumetric stage beams
+  const beamColors=[0x58c4ff,0xff6484,0xffd17a,0x9d7bff,0x58c4ff,0xff6484];
+  beamColors.forEach((col,i)=>{
+   const lx=-275+i*110;
+   const lamp=new T.Mesh(new T.CylinderGeometry(5,6.5,12,12),dark);lamp.position.set(lx,268,128);lamp.rotation.x=.38;festivalGroup.add(lamp);
+   const lens=new T.Mesh(new T.SphereGeometry(4.2,10,8),new T.MeshBasicMaterial({color:col}));lens.position.set(lx,263,126);festivalGroup.add(lens);
+   const cone=new T.Mesh(
+    new T.ConeGeometry(42,215,18,1,true),
+    new T.MeshBasicMaterial({color:col,transparent:true,opacity:.09,side:T.DoubleSide,depthWrite:false})
+   );
+   cone.position.set(lx,165,86);
+   cone.rotation.x=.36;
+   festivalGroup.add(cone);
+  });
+
+  // Glowing front stage apron LED accent bar
+  box(748,2.2,2.2,mat(0x58c4ff,.2,.1,0x3ca8ff),0,0.5,177.5,festivalGroup);
  }
 
  // Marshall-style guitar & bass combo amps behind players (Korean band studio look!)
@@ -858,6 +967,7 @@ function stageSet(T,scene){
   slatMatB.color.setHex(th.slatB);
   wallGroup.visible=th.showWall;
   rooftopGroup.visible=(themeKey==='sunset');
+  festivalGroup.visible=(themeKey==='festival');
   return th;
  }
 

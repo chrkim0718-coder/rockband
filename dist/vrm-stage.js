@@ -571,6 +571,10 @@ export async function createVrmLiteStage({canvas,vp,stageSet,locations,stances,c
    keyL.color.setHex(0xffb580);keyL.intensity=2.4;
    hemi.color.setHex(0xffc9a8);hemi.groundColor.setHex(0x3a2844);hemi.intensity=1.45;
    rimL.color.setHex(st.rimColor||0xff8c5a);rimL.intensity=st.rimInt||1.6;
+  }else if(currentTheme==='festival'){
+   keyL.color.setHex(0xeef5ff);keyL.intensity=2.35;
+   hemi.color.setHex(0x98b8ff);hemi.groundColor.setHex(0x281e38);hemi.intensity=1.2;
+   rimL.color.setHex(st.rimColor||0xff6488);rimL.intensity=st.rimInt||2.0;
   }else{
    keyL.color.setHex(bandStyle==='metal'?0xffe4d6:0xfff5e8);
    keyL.intensity=th.light==='night'?1.4:th.light==='daylight'?2.5:2.2;

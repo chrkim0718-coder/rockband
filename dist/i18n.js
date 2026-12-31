@@ -116,6 +116,7 @@ window.riffI18n = (() => {
         white: ['화이트 스튜디오', 'White Studio'],
         club: ['라이브 클럽', 'Live Club'],
         sunset: ['루프탑 노을', 'Rooftop Sunset'],
+        festival: ['야외 공연장', 'Outdoor Festival'],
         minimal: ['미니멀 다크', 'Minimal Dark']
       };
       for (const opt of bg.options) if (map[opt.value]) opt.textContent = L(...map[opt.value]);
