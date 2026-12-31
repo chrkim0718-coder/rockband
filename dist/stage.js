@@ -629,10 +629,10 @@ function stageSet(T,scene){
  function buildGuitar(id,bodyColor,isBass=false){
   const [x,y,z]=locations[id],yaw=stances[id]?.yaw||0;
   const g=new T.Group();
-  // Position guitar snugly against the guitarist's waist at a natural rock playing angle
+  // Position guitar with clean chest clearance for both Realistic Human Lab and VRM avatars
   const fwdX=Math.sin(yaw),fwdZ=Math.cos(yaw),rtX=Math.cos(yaw),rtZ=-Math.sin(yaw);
-  g.position.set(x+fwdX*16.5-rtX*4.5,93,z+fwdZ*16.5-rtZ*4.5);
-  g.rotation.set(-.05,yaw,isBass?.36:.32);
+  g.position.set(x+fwdX*22.5-rtX*6.0,95,z+fwdZ*22.5-rtZ*6.0);
+  g.rotation.set(-.04,yaw,isBass?.36:.32);
   grp.add(g);
 
   // Authentic sleek Stratocaster / Jazz-Bass double-cutaway body silhouette (~44cm x 31cm)
@@ -720,7 +720,7 @@ function stageSet(T,scene){
   }
   for(let i=0;i<3;i++){const knob=mesh(new T.CylinderGeometry(1.0,1.0,1.0,10),ivory,-8.5+i*3.4,-9.2,3.1,g);knob.rotation.x=Math.PI/2;}
   // Clean shoulder strap hugging the torso
-  const strap=bar([x-rtX*11+fwdX*5,132,z-rtZ*11+fwdZ*5],[x+rtX*5+fwdX*16,96,z+rtZ*5+fwdZ*16],1.7,dark);
+  const strap=bar([x-rtX*12+fwdX*6,133,z-rtZ*12+fwdZ*6],[x+rtX*5+fwdX*21.5,97,z+rtZ*5+fwdZ*21.5],1.7,dark);
   g.updateMatrixWorld(true);
   return {g,strap,bodyMat,scale,bridgeX,nutX,neckW,nStrings};
  }
