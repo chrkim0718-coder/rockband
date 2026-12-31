@@ -40,7 +40,7 @@ const BAND_STYLE_CASTS={
    guitar:VROID_BASE+'beta/Sendagaya_Shibu.vrm',
    bass:VROID_BASE+'stable/AvatarSample_C.vrm',
    drums:VROID_BASE+'stable/AvatarSample_B.vrm',
-   keys:VRM_BASE+'Avatar_Orion.vrm'
+   keys:VROID_BASE+'beta/Victoria_Rubin.vrm'
   },
   pool:[VROID_BASE+'beta/Darkness_Shibu.vrm',VROID_BASE+'beta/Sendagaya_Shibu.vrm',VROID_BASE+'stable/AvatarSample_B.vrm',VROID_BASE+'stable/AvatarSample_C.vrm'],
   headbang:1.65,energy:1.35,rimColor:0xff3b2f,rimInt:2.1
@@ -54,7 +54,7 @@ const BAND_STYLE_CASTS={
    drums:VROID_BASE+'stable/AvatarSample_B.vrm',
    keys:VROID_BASE+'beta/Sakurada_Fumiriya.vrm'
   },
-  pool:[VROID_BASE+'beta/Vita.vrm',VRM_BASE+'Avatar_Orion.vrm',VROID_BASE+'beta/Sendagaya_Shibu.vrm'],
+  pool:[VROID_BASE+'beta/Vita.vrm',VROID_BASE+'beta/Sendagaya_Shibu.vrm',VROID_BASE+'stable/AvatarSample_A.vrm'],
   headbang:1.35,energy:1.22,rimColor:0x8e6bff,rimInt:1.95
  },
  acoustic:{
